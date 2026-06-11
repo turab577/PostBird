@@ -1,21 +1,30 @@
-import { createFileRoute, useRouteContext } from "@tanstack/react-router";
+import { createFileRoute, useRouteContext, useSearch, useNavigate } from "@tanstack/react-router";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { connectLinkedInStub, disconnectLinkedIn } from "@/lib/posts.functions";
+import { startLinkedInAuth, disconnectLinkedIn } from "@/lib/posts.functions";
 import { Button } from "@/components/ui/button";
 import { Linkedin } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/settings")({
   head: () => ({ meta: [{ title: "Settings — Postbird" }] }),
+  validateSearch: (s: Record<string, unknown>): { linkedin?: string; reason?: string } => {
+    const out: { linkedin?: string; reason?: string } = {};
+    if (typeof s.linkedin === "string") out.linkedin = s.linkedin;
+    if (typeof s.reason === "string") out.reason = s.reason;
+    return out;
+  },
   component: SettingsPage,
 });
 
 function SettingsPage() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { user } = useRouteContext({ from: "/_authenticated" });
-  const connect = useServerFn(connectLinkedInStub);
+  const { linkedin: linkedinResult, reason } = useSearch({ from: "/_authenticated/settings" });
+  const startAuth = useServerFn(startLinkedInAuth);
   const disconnect = useServerFn(disconnectLinkedIn);
 
   const { data: account } = useQuery({
@@ -31,12 +40,24 @@ function SettingsPage() {
     },
   });
 
-  const connectMut = useMutation({
-    mutationFn: () => connect({}),
-    onSuccess: () => {
-      toast.success("Demo LinkedIn account connected");
+  // Surface the OAuth round-trip result, then strip the query params.
+  useEffect(() => {
+    if (!linkedinResult) return;
+    if (linkedinResult === "connected") {
+      toast.success("LinkedIn connected");
       qc.invalidateQueries({ queryKey: ["linkedin-account"] });
+    } else if (linkedinResult === "error") {
+      toast.error(`LinkedIn connection failed: ${reason ?? "unknown error"}`);
+    }
+    navigate({ to: "/settings", replace: true });
+  }, [linkedinResult, reason, navigate, qc]);
+
+  const connectMut = useMutation({
+    mutationFn: () => startAuth({}),
+    onSuccess: ({ url }) => {
+      window.location.href = url;
     },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   const disconnectMut = useMutation({
@@ -70,9 +91,8 @@ function SettingsPage() {
             </p>
             {account?.is_stub && (
               <p className="mt-2 text-xs text-amber-400">
-                Demo mode: real LinkedIn publishing requires an approved LinkedIn Developer app
-                (Marketing Developer Platform with the <code>w_member_social</code> scope). Once
-                you have those credentials, replace this stub with the real OAuth flow.
+                Demo account connected. Disconnect and reconnect to switch to a real LinkedIn
+                account for live publishing.
               </p>
             )}
           </div>
@@ -83,7 +103,7 @@ function SettingsPage() {
               </Button>
             ) : (
               <Button onClick={() => connectMut.mutate()} disabled={connectMut.isPending}>
-                Connect (Demo)
+                {connectMut.isPending ? "Redirecting…" : "Connect LinkedIn"}
               </Button>
             )}
           </div>

@@ -99,8 +99,7 @@ export const deletePost = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-// Stubbed publishing — until a real LinkedIn Developer app is configured.
-// Records the attempt in publishing_logs and marks the post as published with a fake id.
+// Real LinkedIn publish using the user's stored OAuth token + member URN.
 export const publishPostNow = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => z.object({ id: z.string().uuid() }).parse(data))
@@ -113,38 +112,86 @@ export const publishPostNow = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error || !post) throw new Error("Post not found");
 
+    const { data: account } = await context.supabase
+      .from("social_accounts")
+      .select("access_token,platform_user_id,expires_at,is_stub")
+      .eq("user_id", context.userId)
+      .eq("platform", "linkedin")
+      .maybeSingle();
+
+    if (!account || account.is_stub || !account.access_token || !account.platform_user_id) {
+      throw new Error("Connect a real LinkedIn account in Settings before publishing.");
+    }
+    if (account.expires_at && new Date(account.expires_at).getTime() < Date.now()) {
+      throw new Error("LinkedIn token expired. Reconnect LinkedIn in Settings.");
+    }
+
     await context.supabase
       .from("posts")
       .update({ status: "publishing" })
       .eq("id", data.id)
       .eq("user_id", context.userId);
 
-    // -- Real LinkedIn publish would go here using the user's social_accounts.access_token --
-    const fakeId = `stub_${Date.now()}`;
-    const { data: updated, error: upErr } = await context.supabase
-      .from("posts")
-      .update({
+    const lk = await import("@/lib/linkedin.server");
+    try {
+      const cfg = lk.getLinkedInConfig();
+      const commentary = lk.buildCommentary(post.content ?? "", post.hashtags ?? []);
+      const urn = await lk.publishMemberPost({
+        cfg,
+        accessToken: account.access_token,
+        authorSub: account.platform_user_id,
+        commentary,
+      });
+
+      const { data: updated, error: upErr } = await context.supabase
+        .from("posts")
+        .update({
+          status: "published",
+          published_at: new Date().toISOString(),
+          platform_post_id: urn,
+          error_message: null,
+        })
+        .eq("id", data.id)
+        .eq("user_id", context.userId)
+        .select()
+        .single();
+      if (upErr) throw upErr;
+
+      await context.supabase.from("publishing_logs").insert({
+        post_id: data.id,
+        user_id: context.userId,
         status: "published",
-        published_at: new Date().toISOString(),
-        platform_post_id: fakeId,
-      })
-      .eq("id", data.id)
-      .eq("user_id", context.userId)
-      .select()
-      .single();
-    if (upErr) throw upErr;
-
-    await context.supabase.from("publishing_logs").insert({
-      post_id: data.id,
-      user_id: context.userId,
-      status: "published",
-      message: "Stub publish — LinkedIn API not yet configured.",
-    });
-
-    return updated;
+        message: `Published to LinkedIn (${urn || "ok"}).`,
+      });
+      return updated;
+    } catch (e) {
+      const message = e instanceof Error ? e.message : "LinkedIn publish failed";
+      await context.supabase
+        .from("posts")
+        .update({ status: "failed", error_message: message.slice(0, 500) })
+        .eq("id", data.id)
+        .eq("user_id", context.userId);
+      await context.supabase.from("publishing_logs").insert({
+        post_id: data.id,
+        user_id: context.userId,
+        status: "failed",
+        message: message.slice(0, 500),
+      });
+      throw new Error(message);
+    }
   });
 
-// Stub LinkedIn connection (no real OAuth yet).
+// Begin real LinkedIn OAuth: returns an authorize URL the client redirects to.
+export const startLinkedInAuth = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const lk = await import("@/lib/linkedin.server");
+    const cfg = lk.getLinkedInConfig();
+    const state = await lk.signState(context.userId, cfg.stateSecret);
+    return { url: lk.buildAuthUrl(cfg, state) };
+  });
+
+// Stub LinkedIn connection (legacy demo path; real flow is startLinkedInAuth).
 export const connectLinkedInStub = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {

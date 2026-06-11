@@ -50,7 +50,30 @@ function parseGenerated(raw: string): { content: string; hashtags: string[] } {
 export const Route = createFileRoute("/api/public/hooks/publish-due")({
   server: {
     handlers: {
-      POST: async () => {
+      // Both verbs supported: Vercel Cron sends GET (with an auto Authorization
+      // Bearer CRON_SECRET header); manual/external callers can POST or pass ?secret=.
+      GET: async ({ request }: { request: Request }) => guardAndRun(request),
+      POST: async ({ request }: { request: Request }) => guardAndRun(request),
+    },
+  },
+});
+
+function guardAndRun(request: Request): Promise<Response> {
+  const secret = process.env.CRON_SECRET;
+  if (secret) {
+    const url = new URL(request.url);
+    const provided =
+      request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ??
+      url.searchParams.get("secret") ??
+      "";
+    if (provided !== secret) {
+      return Promise.resolve(Response.json({ ok: false, error: "unauthorized" }, { status: 401 }));
+    }
+  }
+  return runPublishDue();
+}
+
+async function runPublishDue(): Promise<Response> {
         const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
         const nowIso = new Date().toISOString();
@@ -103,8 +126,29 @@ export const Route = createFileRoute("/api/public/hooks/publish-due")({
               hashtags = parsed.hashtags.length ? parsed.hashtags : hashtags;
             }
 
-            // -- Real LinkedIn publish would go here using user's social_accounts.access_token --
-            const fakeId = `stub_${Date.now()}_${post.id.slice(0, 6)}`;
+            // Real LinkedIn publish using the post owner's stored token + member URN.
+            const { data: account } = await supabaseAdmin
+              .from("social_accounts")
+              .select("access_token,platform_user_id,expires_at,is_stub")
+              .eq("user_id", post.user_id)
+              .eq("platform", "linkedin")
+              .maybeSingle();
+
+            if (!account || account.is_stub || !account.access_token || !account.platform_user_id) {
+              throw new Error("No connected LinkedIn account for this user.");
+            }
+            if (account.expires_at && new Date(account.expires_at).getTime() < Date.now()) {
+              throw new Error("LinkedIn token expired — user must reconnect.");
+            }
+
+            const lk = await import("@/lib/linkedin.server");
+            const cfg = lk.getLinkedInConfig();
+            const urn = await lk.publishMemberPost({
+              cfg,
+              accessToken: account.access_token,
+              authorSub: account.platform_user_id,
+              commentary: lk.buildCommentary(content, hashtags),
+            });
 
             await supabaseAdmin
               .from("posts")
@@ -113,8 +157,9 @@ export const Route = createFileRoute("/api/public/hooks/publish-due")({
                 hashtags,
                 status: "published",
                 published_at: new Date().toISOString(),
-                platform_post_id: fakeId,
+                platform_post_id: urn,
                 ai_generated: !!post.auto_topic,
+                error_message: null,
               })
               .eq("id", post.id);
 
@@ -123,8 +168,8 @@ export const Route = createFileRoute("/api/public/hooks/publish-due")({
               user_id: post.user_id,
               status: "published",
               message: post.auto_topic
-                ? "Auto-generated and published (stub LinkedIn)."
-                : "Published (stub LinkedIn).",
+                ? `Auto-generated and published to LinkedIn (${urn || "ok"}).`
+                : `Published to LinkedIn (${urn || "ok"}).`,
             });
 
             results.push({ id: post.id, status: "published" });
@@ -145,7 +190,4 @@ export const Route = createFileRoute("/api/public/hooks/publish-due")({
         }
 
         return Response.json({ ok: true, processed: results.length, results });
-      },
-    },
-  },
-});
+}
