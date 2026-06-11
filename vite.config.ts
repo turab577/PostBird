@@ -7,6 +7,11 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
+  // Force the nitro deploy plugin on with the Vercel preset. Without an explicit
+  // `nitro` option, the Lovable config skips nitro entirely outside its sandbox,
+  // so a Vercel build emits no server runtime → every route 404s. Preset "vercel"
+  // writes Build Output API v3 to `.vercel/output`, which Vercel auto-detects.
+  nitro: { preset: "vercel" },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this

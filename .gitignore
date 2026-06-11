@@ -16,6 +16,9 @@ dist-ssr
 .nitro
 *.local
 
+# Build output (Vercel/nitro regenerates on deploy — never commit)
+.vercel
+
 # Env / secrets
 .env
 .env.*
