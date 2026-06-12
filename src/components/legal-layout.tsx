@@ -1,5 +1,4 @@
 import { Link } from "@tanstack/react-router";
-import { Bird } from "lucide-react";
 import type { ReactNode } from "react";
 
 // Shared shell for the public legal pages (privacy, terms). Mirrors the landing
@@ -18,14 +17,15 @@ export function LegalLayout({
       <header className="sticky top-0 z-30 border-b border-border-subtle bg-canvas/80 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-3xl items-center justify-between px-6">
           <Link to="/" className="flex items-center gap-2">
-            <div className="grid size-8 place-items-center rounded-lg bg-accent-indigo shadow-lg shadow-accent-indigo/30">
-              <Bird className="size-4 text-white" />
-            </div>
-            <span className="text-lg font-semibold tracking-tight">Postbird</span>
+            <img src="/logo.png" alt="Postbird" className="h-8 w-auto" />
           </Link>
           <nav className="flex items-center gap-6 text-sm text-muted-foreground">
-            <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
-            <Link to="/terms" className="hover:text-foreground">Terms</Link>
+            <Link to="/privacy" className="hover:text-foreground">
+              Privacy
+            </Link>
+            <Link to="/terms" className="hover:text-foreground">
+              Terms
+            </Link>
           </nav>
         </div>
       </header>
@@ -40,9 +40,15 @@ export function LegalLayout({
         <div className="mx-auto flex max-w-3xl flex-col items-center justify-between gap-4 px-6 text-xs text-muted-foreground sm:flex-row">
           <p>© {new Date().getFullYear()} Postbird. All rights reserved.</p>
           <div className="flex gap-6">
-            <Link to="/" className="hover:text-foreground">Home</Link>
-            <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
-            <Link to="/terms" className="hover:text-foreground">Terms</Link>
+            <Link to="/" className="hover:text-foreground">
+              Home
+            </Link>
+            <Link to="/privacy" className="hover:text-foreground">
+              Privacy
+            </Link>
+            <Link to="/terms" className="hover:text-foreground">
+              Terms
+            </Link>
           </div>
         </div>
       </footer>

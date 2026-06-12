@@ -6,6 +6,7 @@ type DuePost = {
   user_id: string;
   content: string;
   hashtags: string[];
+  media_urls: string[] | null;
   auto_topic: string | null;
   auto_tone: string | null;
   auto_audience: string | null;
@@ -35,12 +36,18 @@ Return STRICT JSON only, no markdown fences:
 }
 
 function parseGenerated(raw: string): { content: string; hashtags: string[] } {
-  const trimmed = raw.trim().replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/i, "");
+  const trimmed = raw
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```$/i, "");
   try {
     const json = JSON.parse(trimmed) as { content?: string; hashtags?: string[] };
     return {
       content: String(json.content ?? "").trim(),
-      hashtags: Array.isArray(json.hashtags) ? json.hashtags.filter((h) => typeof h === "string") : [],
+      hashtags: Array.isArray(json.hashtags)
+        ? json.hashtags.filter((h) => typeof h === "string")
+        : [],
     };
   } catch {
     return { content: trimmed, hashtags: [] };
@@ -74,120 +81,119 @@ function guardAndRun(request: Request): Promise<Response> {
 }
 
 async function runPublishDue(): Promise<Response> {
-        const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-        const nowIso = new Date().toISOString();
-        const { data: due, error } = await supabaseAdmin
-          .from("posts")
-          .select("id,user_id,content,hashtags,auto_topic,auto_tone,auto_audience,auto_length")
-          .eq("status", "scheduled")
-          .lte("scheduled_at", nowIso)
-          .limit(25);
+  const nowIso = new Date().toISOString();
+  const { data: due, error } = await supabaseAdmin
+    .from("posts")
+    .select("id,user_id,content,hashtags,media_urls,auto_topic,auto_tone,auto_audience,auto_length")
+    .eq("status", "scheduled")
+    .lte("scheduled_at", nowIso)
+    .limit(25);
 
-        if (error) {
-          return Response.json({ ok: false, error: error.message }, { status: 500 });
-        }
+  if (error) {
+    return Response.json({ ok: false, error: error.message }, { status: 500 });
+  }
 
-        const results: Array<{ id: string; status: string; message?: string }> = [];
-        const apiKey = process.env.GEMINI_API_KEY;
+  const results: Array<{ id: string; status: string; message?: string }> = [];
 
-        for (const post of (due ?? []) as DuePost[]) {
-          try {
-            // Lock the row
-            await supabaseAdmin
-              .from("posts")
-              .update({ status: "publishing" })
-              .eq("id", post.id);
+  for (const post of (due ?? []) as DuePost[]) {
+    try {
+      // Lock the row
+      await supabaseAdmin.from("posts").update({ status: "publishing" }).eq("id", post.id);
 
-            let content = post.content;
-            let hashtags = post.hashtags ?? [];
+      let content = post.content;
+      let hashtags = post.hashtags ?? [];
 
-            if ((!content || content.trim().length === 0) && post.auto_topic) {
-              if (!apiKey) throw new Error("GEMINI_API_KEY missing");
-              const raw = await callGateway({
-                apiKey,
-                messages: [
-                  { role: "system", content: "You are an expert LinkedIn content writer. Always respond with strict JSON." },
-                  {
-                    role: "user",
-                    content: buildPrompt({
-                      topic: post.auto_topic,
-                      tone: post.auto_tone ?? "professional",
-                      audience: post.auto_audience ?? "general",
-                      length: post.auto_length ?? "medium",
-                    }),
-                  },
-                ],
-                responseFormat: "json_object",
-                temperature: 0.85,
-              });
-              const parsed = parseGenerated(raw);
-              content = parsed.content;
-              hashtags = parsed.hashtags.length ? parsed.hashtags : hashtags;
-            }
+      if ((!content || content.trim().length === 0) && post.auto_topic) {
+        const { content: raw } = await callGateway({
+          messages: [
+            {
+              role: "system",
+              content:
+                "You are an expert LinkedIn content writer. Always respond with strict JSON.",
+            },
+            {
+              role: "user",
+              content: buildPrompt({
+                topic: post.auto_topic,
+                tone: post.auto_tone ?? "professional",
+                audience: post.auto_audience ?? "general",
+                length: post.auto_length ?? "medium",
+              }),
+            },
+          ],
+          responseFormat: "json_object",
+          temperature: 0.85,
+        });
+        const parsed = parseGenerated(raw);
+        content = parsed.content;
+        hashtags = parsed.hashtags.length ? parsed.hashtags : hashtags;
+      }
 
-            // Real LinkedIn publish using the post owner's stored token + member URN.
-            const { data: account } = await supabaseAdmin
-              .from("social_accounts")
-              .select("access_token,platform_user_id,expires_at,is_stub")
-              .eq("user_id", post.user_id)
-              .eq("platform", "linkedin")
-              .maybeSingle();
+      // Real LinkedIn publish using the post owner's stored token + member URN.
+      const { data: account } = await supabaseAdmin
+        .from("social_accounts")
+        .select("access_token,platform_user_id,expires_at,is_stub")
+        .eq("user_id", post.user_id)
+        .eq("platform", "linkedin")
+        .maybeSingle();
 
-            if (!account || account.is_stub || !account.access_token || !account.platform_user_id) {
-              throw new Error("No connected LinkedIn account for this user.");
-            }
-            if (account.expires_at && new Date(account.expires_at).getTime() < Date.now()) {
-              throw new Error("LinkedIn token expired — user must reconnect.");
-            }
+      if (!account || account.is_stub || !account.access_token || !account.platform_user_id) {
+        throw new Error("No connected LinkedIn account for this user.");
+      }
+      if (account.expires_at && new Date(account.expires_at).getTime() < Date.now()) {
+        throw new Error("LinkedIn token expired — user must reconnect.");
+      }
 
-            const lk = await import("@/lib/linkedin.server");
-            const cfg = lk.getLinkedInConfig();
-            const urn = await lk.publishMemberPost({
-              cfg,
-              accessToken: account.access_token,
-              authorSub: account.platform_user_id,
-              commentary: lk.buildCommentary(content, hashtags),
-            });
+      const lk = await import("@/lib/linkedin.server");
+      const cfg = lk.getLinkedInConfig();
+      const urn = await lk.publishMemberPost({
+        cfg,
+        accessToken: account.access_token,
+        authorSub: account.platform_user_id,
+        commentary: lk.buildCommentary(content, hashtags),
+        media: lk.mediaFromUrls(post.media_urls),
+      });
 
-            await supabaseAdmin
-              .from("posts")
-              .update({
-                content,
-                hashtags,
-                status: "published",
-                published_at: new Date().toISOString(),
-                platform_post_id: urn,
-                ai_generated: !!post.auto_topic,
-                error_message: null,
-              })
-              .eq("id", post.id);
+      await supabaseAdmin
+        .from("posts")
+        .update({
+          content,
+          hashtags,
+          status: "published",
+          published_at: new Date().toISOString(),
+          platform_post_id: urn,
+          ai_generated: !!post.auto_topic,
+          error_message: null,
+        })
+        .eq("id", post.id);
 
-            await supabaseAdmin.from("publishing_logs").insert({
-              post_id: post.id,
-              user_id: post.user_id,
-              status: "published",
-              message: post.auto_topic
-                ? `Auto-generated and published to LinkedIn (${urn || "ok"}).`
-                : `Published to LinkedIn (${urn || "ok"}).`,
-            });
+      await supabaseAdmin.from("publishing_logs").insert({
+        post_id: post.id,
+        user_id: post.user_id,
+        status: "published",
+        message: post.auto_topic
+          ? `Auto-generated and published to LinkedIn (${urn || "ok"}).`
+          : `Published to LinkedIn (${urn || "ok"}).`,
+      });
 
-            results.push({ id: post.id, status: "published" });
-          } catch (e) {
-            const msg = e instanceof Error ? e.message : String(e);
-            await supabaseAdmin
-              .from("posts")
-              .update({ status: "failed", error_message: msg })
-              .eq("id", post.id);
-            await supabaseAdmin.from("publishing_logs").insert({
-              post_id: post.id,
-              user_id: post.user_id,
-              status: "failed",
-              message: msg.slice(0, 500),
-            });
-            results.push({ id: post.id, status: "failed", message: msg });
-          }
-        }
+      results.push({ id: post.id, status: "published" });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      await supabaseAdmin
+        .from("posts")
+        .update({ status: "failed", error_message: msg })
+        .eq("id", post.id);
+      await supabaseAdmin.from("publishing_logs").insert({
+        post_id: post.id,
+        user_id: post.user_id,
+        status: "failed",
+        message: msg.slice(0, 500),
+      });
+      results.push({ id: post.id, status: "failed", message: msg });
+    }
+  }
 
-        return Response.json({ ok: true, processed: results.length, results });
+  return Response.json({ ok: true, processed: results.length, results });
 }

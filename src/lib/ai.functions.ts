@@ -4,9 +4,13 @@ import { z } from "zod";
 
 const GenerateInput = z.object({
   topic: z.string().min(2).max(500),
-  tone: z.enum(["professional", "thought-leadership", "educational", "friendly", "corporate"]).default("professional"),
+  tone: z
+    .enum(["professional", "thought-leadership", "educational", "friendly", "corporate"])
+    .default("professional"),
   length: z.enum(["short", "medium", "long"]).default("medium"),
-  audience: z.enum(["developers", "recruiters", "founders", "marketers", "general"]).default("general"),
+  audience: z
+    .enum(["developers", "recruiters", "founders", "marketers", "general"])
+    .default("general"),
 });
 
 const PlanInput = z.object({
@@ -38,12 +42,18 @@ Return STRICT JSON only, no markdown fences:
 }
 
 function parseGenerated(raw: string): GeneratedPost {
-  const trimmed = raw.trim().replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/i, "");
+  const trimmed = raw
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```$/i, "");
   try {
     const json = JSON.parse(trimmed) as { content?: string; hashtags?: string[] };
     return {
       content: String(json.content ?? "").trim(),
-      hashtags: Array.isArray(json.hashtags) ? json.hashtags.filter((h) => typeof h === "string") : [],
+      hashtags: Array.isArray(json.hashtags)
+        ? json.hashtags.filter((h) => typeof h === "string")
+        : [],
     };
   } catch {
     return { content: trimmed, hashtags: [] };
@@ -54,14 +64,14 @@ export const generatePost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => GenerateInput.parse(data))
   .handler(async ({ data, context }) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) throw new Error("AI is not configured. Set GEMINI_API_KEY.");
-    const { callGateway, getGeminiModel } = await import("./ai-gateway.server");
+    const { callGateway } = await import("./ai-gateway.server");
 
-    const raw = await callGateway({
-      apiKey,
+    const { content: raw, model } = await callGateway({
       messages: [
-        { role: "system", content: "You are an expert LinkedIn content writer. Always respond with strict JSON." },
+        {
+          role: "system",
+          content: "You are an expert LinkedIn content writer. Always respond with strict JSON.",
+        },
         { role: "user", content: buildPrompt(data) },
       ],
       responseFormat: "json_object",
@@ -77,7 +87,7 @@ export const generatePost = createServerFn({ method: "POST" })
       audience: data.audience,
       generated_content: result.content,
       hashtags: result.hashtags,
-      model: getGeminiModel(),
+      model,
     });
 
     return result;
@@ -87,18 +97,18 @@ export const generateWeeklyPlan = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => PlanInput.parse(data))
   .handler(async ({ data, context }) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) throw new Error("AI is not configured. Set GEMINI_API_KEY.");
-    const { callGateway, getGeminiModel } = await import("./ai-gateway.server");
+    const { callGateway } = await import("./ai-gateway.server");
 
     const entries = Object.entries(data.topics).filter(([, v]) => v && v.trim().length > 0);
     const results: Record<string, GeneratedPost> = {};
 
     for (const [day, topic] of entries) {
-      const raw = await callGateway({
-        apiKey,
+      const { content: raw, model } = await callGateway({
         messages: [
-          { role: "system", content: "You are an expert LinkedIn content writer. Always respond with strict JSON." },
+          {
+            role: "system",
+            content: "You are an expert LinkedIn content writer. Always respond with strict JSON.",
+          },
           {
             role: "user",
             content: buildPrompt({
@@ -122,7 +132,7 @@ export const generateWeeklyPlan = createServerFn({ method: "POST" })
         audience: "general",
         generated_content: parsed.content,
         hashtags: parsed.hashtags,
-        model: getGeminiModel(),
+        model,
       });
     }
 

@@ -94,13 +94,27 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "twitter:title", content: "PostPilot — Schedule. Automate. Grow." },
-      { name: "description", content: "PostPilot AI is an AI-powered SaaS platform for scheduling and automating LinkedIn posts." },
-      { property: "og:description", content: "PostPilot AI is an AI-powered SaaS platform for scheduling and automating LinkedIn posts." },
-      { name: "twitter:description", content: "PostPilot AI is an AI-powered SaaS platform for scheduling and automating LinkedIn posts." },
-      { property: "og:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/c249b967-d408-49cb-b1c9-22df5c7546eb/id-preview-b10c609c--ce077c58-3f0f-4e6f-ba69-eed51e955a73.lovable.app-1781160091728.png" },
-      { name: "twitter:image", content: "https://pub-bb2e103a32db4e198524a2e9ed8f35b4.r2.dev/c249b967-d408-49cb-b1c9-22df5c7546eb/id-preview-b10c609c--ce077c58-3f0f-4e6f-ba69-eed51e955a73.lovable.app-1781160091728.png" },
+      {
+        name: "description",
+        content:
+          "PostPilot AI is an AI-powered SaaS platform for scheduling and automating LinkedIn posts.",
+      },
+      {
+        property: "og:description",
+        content:
+          "PostPilot AI is an AI-powered SaaS platform for scheduling and automating LinkedIn posts.",
+      },
+      {
+        name: "twitter:description",
+        content:
+          "PostPilot AI is an AI-powered SaaS platform for scheduling and automating LinkedIn posts.",
+      },
+      { property: "og:image", content: "https://post-bird-lemon.vercel.app/logo.png" },
+      { name: "twitter:image", content: "https://post-bird-lemon.vercel.app/logo.png" },
     ],
     links: [
+      { rel: "icon", type: "image/png", href: "/half-logo.png" },
+      { rel: "apple-touch-icon", href: "/half-logo.png" },
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },

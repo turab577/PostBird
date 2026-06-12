@@ -15,9 +15,14 @@ const SchedulePostInput = z
     auto_audience: z.string().max(40).nullable().optional(),
     auto_length: z.string().max(20).nullable().optional(),
   })
-  .refine((d) => (d.content && d.content.trim().length > 0) || (d.auto_topic && d.auto_topic.trim().length > 0), {
-    message: "Provide content or a topic for auto-generation.",
-  });
+  .refine(
+    (d) =>
+      (d.content && d.content.trim().length > 0) ||
+      (d.auto_topic && d.auto_topic.trim().length > 0),
+    {
+      message: "Provide content or a topic for auto-generation.",
+    },
+  );
 
 export const createPost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -36,7 +41,9 @@ export const createPost = createServerFn({ method: "POST" })
         .eq("user_id", context.userId)
         .eq("status", "scheduled");
       if ((count ?? 0) >= 10 && data.status === "scheduled") {
-        throw new Error("Free plan limit reached (10 scheduled posts). Upgrade to Pro for unlimited.");
+        throw new Error(
+          "Free plan limit reached (10 scheduled posts). Upgrade to Pro for unlimited.",
+        );
       }
     }
 
@@ -64,8 +71,9 @@ export const createPost = createServerFn({ method: "POST" })
 
 const UpdatePostInput = z.object({
   id: z.string().uuid(),
-  content: z.string().min(1).max(3000).optional(),
+  content: z.string().max(3000).optional(),
   hashtags: z.array(z.string().max(60)).max(20).optional(),
+  media_urls: z.array(z.string().url()).max(9).optional(),
   scheduled_at: z.string().datetime().nullable().optional(),
   status: z.enum(["draft", "scheduled"]).optional(),
 });
@@ -141,6 +149,7 @@ export const publishPostNow = createServerFn({ method: "POST" })
         accessToken: account.access_token,
         authorSub: account.platform_user_id,
         commentary,
+        media: lk.mediaFromUrls(post.media_urls),
       });
 
       const { data: updated, error: upErr } = await context.supabase

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import { Sparkles, CalendarClock, BarChart3, Zap, Check, Bird } from "lucide-react";
+import { Sparkles, CalendarClock, BarChart3, Zap, Check } from "lucide-react";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -39,21 +39,24 @@ function Header() {
     <header className="sticky top-0 z-30 border-b border-border-subtle bg-canvas/80 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
         <Link to="/" className="flex items-center gap-2">
-          <div className="grid size-8 place-items-center rounded-lg bg-accent-indigo shadow-lg shadow-accent-indigo/30">
-            <Bird className="size-4 text-white" />
-          </div>
-          <span className="text-lg font-semibold tracking-tight">Postbird</span>
+          <img src="/logo.png" alt="Postbird" className="h-8 w-auto" />
         </Link>
         <nav className="hidden items-center gap-8 text-sm text-muted-foreground md:flex">
-          <a href="#features" className="hover:text-foreground">Features</a>
-          <a href="#pricing" className="hover:text-foreground">Pricing</a>
+          <a href="#features" className="hover:text-foreground">
+            Features
+          </a>
+          <a href="#pricing" className="hover:text-foreground">
+            Pricing
+          </a>
         </nav>
         <div className="flex items-center gap-2">
           <Button asChild variant="ghost" size="sm">
             <Link to="/auth">Sign in</Link>
           </Button>
           <Button asChild size="sm">
-            <Link to="/auth" search={{ mode: "signup" }}>Start free</Link>
+            <Link to="/auth" search={{ mode: "signup" }}>
+              Start free
+            </Link>
           </Button>
         </div>
       </div>
@@ -74,7 +77,8 @@ function Hero() {
           AI-powered content for LinkedIn
         </div>
         <h1 className="text-balance text-5xl font-bold tracking-tight md:text-6xl">
-          Schedule. Automate.<br />
+          Schedule. Automate.
+          <br />
           <span className="bg-gradient-to-r from-accent-indigo to-accent-emerald bg-clip-text text-transparent">
             Grow on LinkedIn.
           </span>
@@ -85,13 +89,17 @@ function Hero() {
         </p>
         <div className="mt-10 flex flex-wrap justify-center gap-3">
           <Button asChild size="lg" className="shadow-lg shadow-accent-indigo/30">
-            <Link to="/auth" search={{ mode: "signup" }}>Start posting smarter</Link>
+            <Link to="/auth" search={{ mode: "signup" }}>
+              Start posting smarter
+            </Link>
           </Button>
           <Button asChild size="lg" variant="outline">
             <a href="#features">See how it works</a>
           </Button>
         </div>
-        <p className="mt-4 text-xs text-muted-foreground">Free plan available · No credit card required</p>
+        <p className="mt-4 text-xs text-muted-foreground">
+          Free plan available · No credit card required
+        </p>
       </div>
     </section>
   );
@@ -125,7 +133,9 @@ function Features() {
     <section id="features" className="border-t border-border-subtle bg-surface/30 py-24">
       <div className="mx-auto max-w-6xl px-6">
         <div className="mb-12 max-w-xl">
-          <p className="text-xs font-semibold uppercase tracking-widest text-accent-indigo">Why Postbird</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-accent-indigo">
+            Why Postbird
+          </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">
             Stop staring at a blank LinkedIn composer
           </h2>
@@ -180,11 +190,7 @@ const plans = [
     name: "Pro Yearly",
     price: "$190",
     cadence: "per year",
-    features: [
-      "Everything in Pro Monthly",
-      "Save 2 months",
-      "Priority processing",
-    ],
+    features: ["Everything in Pro Monthly", "Save 2 months", "Priority processing"],
     cta: "Save with yearly",
   },
 ];
@@ -194,7 +200,9 @@ function Pricing() {
     <section id="pricing" className="border-t border-border-subtle py-24">
       <div className="mx-auto max-w-6xl px-6">
         <div className="mb-12 max-w-xl">
-          <p className="text-xs font-semibold uppercase tracking-widest text-accent-indigo">Pricing</p>
+          <p className="text-xs font-semibold uppercase tracking-widest text-accent-indigo">
+            Pricing
+          </p>
           <h2 className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">
             Simple plans that grow with you
           </h2>
@@ -229,8 +237,14 @@ function Pricing() {
                   </li>
                 ))}
               </ul>
-              <Button asChild className="mt-6 w-full" variant={plan.highlight ? "default" : "outline"}>
-                <Link to="/auth" search={{ mode: "signup" }}>{plan.cta}</Link>
+              <Button
+                asChild
+                className="mt-6 w-full"
+                variant={plan.highlight ? "default" : "outline"}
+              >
+                <Link to="/auth" search={{ mode: "signup" }}>
+                  {plan.cta}
+                </Link>
               </Button>
             </div>
           ))}
@@ -246,8 +260,12 @@ function Footer() {
       <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 text-xs text-muted-foreground md:flex-row">
         <p>© {new Date().getFullYear()} Postbird. Schedule. Automate. Grow.</p>
         <div className="flex items-center gap-6">
-          <Link to="/privacy" className="hover:text-foreground">Privacy</Link>
-          <Link to="/terms" className="hover:text-foreground">Terms</Link>
+          <Link to="/privacy" className="hover:text-foreground">
+            Privacy
+          </Link>
+          <Link to="/terms" className="hover:text-foreground">
+            Terms
+          </Link>
           <span className="hidden sm:inline">Made for serious creators on LinkedIn.</span>
         </div>
       </div>

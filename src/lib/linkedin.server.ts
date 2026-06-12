@@ -11,6 +11,9 @@ const AUTHORIZE_URL = "https://www.linkedin.com/oauth/v2/authorization";
 const TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken";
 const USERINFO_URL = "https://api.linkedin.com/v2/userinfo";
 const POSTS_URL = "https://api.linkedin.com/rest/posts";
+const IMAGES_URL = "https://api.linkedin.com/rest/images";
+const DOCUMENTS_URL = "https://api.linkedin.com/rest/documents";
+const VIDEOS_URL = "https://api.linkedin.com/rest/videos";
 
 export interface LinkedInConfig {
   clientId: string;
@@ -39,7 +42,13 @@ export function getLinkedInConfig(): LinkedInConfig {
   if (missing.length) {
     throw new Error(`LinkedIn is not configured. Missing env: ${missing.join(", ")}.`);
   }
-  return { clientId: clientId!, clientSecret: clientSecret!, redirectUri: redirectUri!, apiVersion, stateSecret };
+  return {
+    clientId: clientId!,
+    clientSecret: clientSecret!,
+    redirectUri: redirectUri!,
+    apiVersion,
+    stateSecret,
+  };
 }
 
 // --- base64url + HMAC (Web Crypto; available in Node 18+ and Vercel) ---
@@ -150,7 +159,7 @@ export async function fetchUserInfo(accessToken: string): Promise<LinkedInUserIn
 // Posts API commentary uses "little text"; these reserved chars must be escaped
 // with a backslash to render literally. '#' is intentionally left unescaped so
 // hashtags stay clickable.
-const RESERVED = /([\\|{}@\[\]()<>~_*])/g;
+const RESERVED = /([\\|{}@[\]()<>~_*])/g;
 
 export function escapeLittleText(s: string): string {
   return s.replace(RESERVED, "\\$1");
@@ -166,26 +175,221 @@ export function buildCommentary(content: string, hashtags: string[]): string {
   return tags ? `${body}\n\n${tags}` : body;
 }
 
+// --- Media (images + documents + video) ---
+
+export type MediaKind = "image" | "document" | "video";
+
+export interface MediaItem {
+  url: string; // public URL (e.g. Supabase Storage)
+  kind: MediaKind;
+  title?: string; // alt text (image) / display title (document/video)
+}
+
+/** Infer whether a URL points to an image, document, or video from its extension. */
+export function classifyMedia(url: string): MediaKind {
+  const clean = url.split("?")[0].toLowerCase();
+  if (/\.(pdf|docx?|pptx?)$/.test(clean)) return "document";
+  if (/\.(mp4|mov|webm|m4v)$/.test(clean)) return "video";
+  return "image";
+}
+
+const linkedInHeaders = (cfg: LinkedInConfig, accessToken: string) => ({
+  Authorization: `Bearer ${accessToken}`,
+  "Content-Type": "application/json",
+  "X-Restli-Protocol-Version": "2.0.0",
+  "LinkedIn-Version": cfg.apiVersion,
+});
+
+/** Download the bytes of a public media URL. */
+async function fetchBytes(url: string): Promise<ArrayBuffer> {
+  const res = await fetch(url);
+  if (!res.ok)
+    throw new Error(`Could not download media (${res.status}) from ${url.slice(0, 120)}`);
+  return res.arrayBuffer();
+}
+
+/**
+ * Two-step asset upload: initialize to get an upload URL + asset URN, then PUT
+ * the raw bytes. Works for both /rest/images and /rest/documents — they share
+ * the same initialize/upload shape, differing only in the response field name.
+ */
+async function uploadAsset(
+  opts: { cfg: LinkedInConfig; accessToken: string; ownerUrn: string },
+  endpoint: string,
+  assetField: "image" | "document",
+  bytes: ArrayBuffer,
+): Promise<string> {
+  const init = await fetch(`${endpoint}?action=initializeUpload`, {
+    method: "POST",
+    headers: linkedInHeaders(opts.cfg, opts.accessToken),
+    body: JSON.stringify({ initializeUploadRequest: { owner: opts.ownerUrn } }),
+  });
+  if (!init.ok) {
+    const text = await init.text();
+    throw new Error(`LinkedIn ${assetField} init failed (${init.status}): ${text.slice(0, 300)}`);
+  }
+  const initJson = (await init.json()) as {
+    value?: { uploadUrl?: string; image?: string; document?: string };
+  };
+  const uploadUrl = initJson.value?.uploadUrl;
+  const urn = initJson.value?.[assetField];
+  if (!uploadUrl || !urn)
+    throw new Error(`LinkedIn ${assetField} init returned no upload URL/URN.`);
+
+  const put = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${opts.accessToken}` },
+    body: bytes,
+  });
+  if (!put.ok && put.status !== 201) {
+    const text = await put.text();
+    throw new Error(
+      `LinkedIn ${assetField} byte upload failed (${put.status}): ${text.slice(0, 300)}`,
+    );
+  }
+  return urn;
+}
+
+/**
+ * Video upload is a 3-step multipart flow (different from images/documents):
+ * initializeUpload → PUT each byte-range part (collecting ETags) → finalizeUpload.
+ * Returns the created video URN.
+ */
+async function uploadVideo(
+  opts: { cfg: LinkedInConfig; accessToken: string; ownerUrn: string },
+  bytes: ArrayBuffer,
+): Promise<string> {
+  const init = await fetch(`${VIDEOS_URL}?action=initializeUpload`, {
+    method: "POST",
+    headers: linkedInHeaders(opts.cfg, opts.accessToken),
+    body: JSON.stringify({
+      initializeUploadRequest: {
+        owner: opts.ownerUrn,
+        fileSizeBytes: bytes.byteLength,
+        uploadCaptions: false,
+        uploadThumbnail: false,
+      },
+    }),
+  });
+  if (!init.ok) {
+    const text = await init.text();
+    throw new Error(`LinkedIn video init failed (${init.status}): ${text.slice(0, 300)}`);
+  }
+  const initJson = (await init.json()) as {
+    value?: {
+      video?: string;
+      uploadToken?: string;
+      uploadInstructions?: Array<{ uploadUrl: string; firstByte: number; lastByte: number }>;
+    };
+  };
+  const videoUrn = initJson.value?.video;
+  const instructions = initJson.value?.uploadInstructions ?? [];
+  const uploadToken = initJson.value?.uploadToken ?? "";
+  if (!videoUrn || instructions.length === 0)
+    throw new Error("LinkedIn video init returned no URN/upload instructions.");
+
+  const partIds: string[] = [];
+  for (const inst of instructions) {
+    const part = bytes.slice(inst.firstByte, inst.lastByte + 1);
+    const put = await fetch(inst.uploadUrl, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${opts.accessToken}`,
+        "Content-Type": "application/octet-stream",
+      },
+      body: part,
+    });
+    if (!put.ok && put.status !== 201) {
+      const text = await put.text();
+      throw new Error(`LinkedIn video part upload failed (${put.status}): ${text.slice(0, 300)}`);
+    }
+    const etag = put.headers.get("etag");
+    if (!etag) throw new Error("LinkedIn video part upload returned no ETag.");
+    partIds.push(etag);
+  }
+
+  const fin = await fetch(`${VIDEOS_URL}?action=finalizeUpload`, {
+    method: "POST",
+    headers: linkedInHeaders(opts.cfg, opts.accessToken),
+    body: JSON.stringify({
+      finalizeUploadRequest: { video: videoUrn, uploadToken, uploadedPartIds: partIds },
+    }),
+  });
+  if (!fin.ok) {
+    const text = await fin.text();
+    throw new Error(`LinkedIn video finalize failed (${fin.status}): ${text.slice(0, 300)}`);
+  }
+  return videoUrn;
+}
+
+/** Upload every media item and return the created asset URNs (order preserved). */
+async function uploadMedia(
+  opts: { cfg: LinkedInConfig; accessToken: string; ownerUrn: string },
+  media: MediaItem[],
+): Promise<Array<{ urn: string; kind: MediaKind; title?: string }>> {
+  const out: Array<{ urn: string; kind: MediaKind; title?: string }> = [];
+  for (const m of media) {
+    const bytes = await fetchBytes(m.url);
+    let urn: string;
+    if (m.kind === "video") urn = await uploadVideo(opts, bytes);
+    else if (m.kind === "document") urn = await uploadAsset(opts, DOCUMENTS_URL, "document", bytes);
+    else urn = await uploadAsset(opts, IMAGES_URL, "image", bytes);
+    out.push({ urn, kind: m.kind, title: m.title });
+  }
+  return out;
+}
+
+/**
+ * Build the Posts API `content` block from uploaded assets.
+ * - 1 asset           → { media: { id, title } }
+ * - 2+ images         → { multiImage: { images: [...] } }
+ * - mixed/multi-doc   → falls back to the first asset (LinkedIn allows only one document per post)
+ */
+function buildMediaContent(assets: Array<{ urn: string; kind: MediaKind; title?: string }>) {
+  if (assets.length === 0) return undefined;
+  const allImages = assets.every((a) => a.kind === "image");
+  if (assets.length > 1 && allImages) {
+    return {
+      multiImage: { images: assets.map((a) => ({ id: a.urn, altText: a.title || "image" })) },
+    };
+  }
+  const first = assets[0];
+  return {
+    media:
+      first.kind === "image"
+        ? { id: first.urn, altText: first.title || "image" }
+        : { id: first.urn, title: first.title || first.kind },
+  };
+}
+
 /**
  * Publish a post to the member's feed. Returns the created post URN.
- * authorSub is the OpenID `sub` (the member id).
+ * authorSub is the OpenID `sub` (the member id). Pass `media` to attach
+ * images/documents — they are uploaded to LinkedIn first, then referenced.
  */
 export async function publishMemberPost(opts: {
   cfg: LinkedInConfig;
   accessToken: string;
   authorSub: string;
   commentary: string;
+  media?: MediaItem[];
 }): Promise<string> {
+  const ownerUrn = `urn:li:person:${opts.authorSub}`;
+
+  let content: Record<string, unknown> | undefined;
+  if (opts.media && opts.media.length > 0) {
+    const assets = await uploadMedia(
+      { cfg: opts.cfg, accessToken: opts.accessToken, ownerUrn },
+      opts.media,
+    );
+    content = buildMediaContent(assets);
+  }
+
   const res = await fetch(POSTS_URL, {
     method: "POST",
-    headers: {
-      Authorization: `Bearer ${opts.accessToken}`,
-      "Content-Type": "application/json",
-      "X-Restli-Protocol-Version": "2.0.0",
-      "LinkedIn-Version": opts.cfg.apiVersion,
-    },
+    headers: linkedInHeaders(opts.cfg, opts.accessToken),
     body: JSON.stringify({
-      author: `urn:li:person:${opts.authorSub}`,
+      author: ownerUrn,
       commentary: opts.commentary,
       visibility: "PUBLIC",
       distribution: {
@@ -193,16 +397,25 @@ export async function publishMemberPost(opts: {
         targetEntities: [],
         thirdPartyDistributionChannels: [],
       },
+      ...(content ? { content } : {}),
       lifecycleState: "PUBLISHED",
       isReshareDisabledByAuthor: false,
     }),
   });
 
-  if (res.status === 401) throw new Error("LinkedIn token expired or invalid. Reconnect LinkedIn in Settings.");
+  if (res.status === 401)
+    throw new Error("LinkedIn token expired or invalid. Reconnect LinkedIn in Settings.");
   if (!res.ok) {
     const text = await res.text();
     throw new Error(`LinkedIn publish failed (${res.status}): ${text.slice(0, 400)}`);
   }
   // The created post URN comes back in a response header.
   return res.headers.get("x-restli-id") || res.headers.get("x-linkedin-id") || "";
+}
+
+/** Map stored media URLs to MediaItem[] (used by the publish pipeline). */
+export function mediaFromUrls(urls: string[] | null | undefined): MediaItem[] {
+  return (urls ?? [])
+    .filter((u) => typeof u === "string" && u.length > 0)
+    .map((url) => ({ url, kind: classifyMedia(url) }));
 }

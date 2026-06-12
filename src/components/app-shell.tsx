@@ -4,11 +4,11 @@ import {
   LayoutDashboard,
   Calendar,
   PenSquare,
+  FileText,
   Sparkles,
   BarChart3,
   CreditCard,
   Settings,
-  Bird,
   LogOut,
   Linkedin,
   UserCircle,
@@ -33,6 +33,7 @@ const nav = [
   { to: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
   { to: "/calendar", icon: Calendar, label: "Calendar" },
   { to: "/create", icon: PenSquare, label: "Create Post" },
+  { to: "/drafts", icon: FileText, label: "Drafts" },
   { to: "/planner", icon: Sparkles, label: "AI Planner" },
   { to: "/analytics", icon: BarChart3, label: "Analytics" },
   { to: "/billing", icon: CreditCard, label: "Billing" },
@@ -81,9 +82,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Persist the OAuth picture into profiles the first time (RLS lets a user update their row).
     if (profile && !profile.avatar_url && oauthAvatar) {
-      supabase.from("profiles").update({ avatar_url: oauthAvatar }).eq("id", user.id).then(() => {
-        queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
-      });
+      supabase
+        .from("profiles")
+        .update({ avatar_url: oauthAvatar })
+        .eq("id", user.id)
+        .then(() => {
+          queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
+        });
     }
   }, [profile, oauthAvatar, user.id, queryClient]);
 
@@ -132,10 +137,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Sidebar */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-hidden border-r border-border-subtle md:flex">
         <div className="flex shrink-0 items-center gap-3 p-6">
-          <div className="grid size-8 place-items-center rounded-lg bg-accent-indigo shadow-lg shadow-accent-indigo/30">
-            <Bird className="size-4 text-white" />
-          </div>
-          <span className="text-xl font-semibold tracking-tight">Postbird</span>
+          <img src="/logo.png" alt="Postbird" className="h-14 w-auto" />
         </div>
 
         <nav className="flex-1 space-y-1 overflow-y-auto px-4">
@@ -174,10 +176,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-2 border-b border-border-subtle bg-surface/50 px-4 backdrop-blur-sm md:px-8 [padding-top:env(safe-area-inset-top)]">
           {/* Brand — only on mobile, where the sidebar logo is hidden. */}
           <Link to="/dashboard" className="flex shrink-0 items-center gap-2 md:hidden">
-            <div className="grid size-8 place-items-center rounded-lg bg-accent-indigo shadow-lg shadow-accent-indigo/30">
-              <Bird className="size-4 text-white" />
-            </div>
-            <span className="text-lg font-semibold tracking-tight">Postbird</span>
+            <img src="/logo.png" alt="Postbird" className="h-10 w-auto" />
           </Link>
 
           <div className="hidden min-w-0 items-center gap-2 md:flex">
@@ -224,11 +223,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
 
       {/* Mobile bottom navigation — replaces the hidden sidebar on small screens. */}
-      <MobileBottomNav
-        pathname={pathname}
-        planLabel={planLabel}
-        onSignOut={handleSignOut}
-      />
+      <MobileBottomNav pathname={pathname} planLabel={planLabel} onSignOut={handleSignOut} />
     </div>
   );
 }
