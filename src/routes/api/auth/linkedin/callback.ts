@@ -12,7 +12,8 @@ export const Route = createFileRoute("/api/auth/linkedin/callback")({
     handlers: {
       GET: async ({ request }) => {
         const url = new URL(request.url);
-        const settings = (qs: string) => Response.redirect(new URL(`/settings?${qs}`, url.origin), 302);
+        const settings = (qs: string) =>
+          Response.redirect(new URL(`/settings?${qs}`, url.origin), 302);
 
         const oauthError = url.searchParams.get("error");
         if (oauthError) {
@@ -36,13 +37,37 @@ export const Route = createFileRoute("/api/auth/linkedin/callback")({
           const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
           const expiresAt = new Date(Date.now() + token.expires_in * 1000).toISOString();
 
+          // LinkedIn's picture URL is a signed CDN link that expires. Copy the
+          // image into our public `avatars` bucket so the preview never breaks.
+          let avatarUrl = info.picture ?? null;
+          if (info.picture) {
+            try {
+              const imgRes = await fetch(info.picture);
+              if (imgRes.ok) {
+                const bytes = new Uint8Array(await imgRes.arrayBuffer());
+                const ct = imgRes.headers.get("content-type") ?? "image/jpeg";
+                const ext = ct.includes("png") ? "png" : ct.includes("webp") ? "webp" : "jpg";
+                const path = `${userId}/linkedin.${ext}`;
+                const { error: upErr } = await supabaseAdmin.storage
+                  .from("avatars")
+                  .upload(path, bytes, { contentType: ct, upsert: true });
+                if (!upErr) {
+                  const { data: pub } = supabaseAdmin.storage.from("avatars").getPublicUrl(path);
+                  if (pub?.publicUrl) avatarUrl = `${pub.publicUrl}?v=${Date.now()}`;
+                }
+              }
+            } catch {
+              // Keep the original URL if the copy fails.
+            }
+          }
+
           const { error } = await supabaseAdmin.from("social_accounts").upsert(
             {
               user_id: userId,
               platform: "linkedin",
               platform_user_id: info.sub,
               display_name: info.name ?? info.email ?? "LinkedIn member",
-              avatar_url: info.picture ?? null,
+              avatar_url: avatarUrl,
               access_token: token.access_token,
               refresh_token: token.refresh_token ?? null,
               expires_at: expiresAt,

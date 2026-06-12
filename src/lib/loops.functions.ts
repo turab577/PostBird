@@ -40,20 +40,14 @@ export const createLoop = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => CreateLoopInput.parse(data))
   .handler(async ({ data, context }) => {
-    // Free plan: one active loop. Pro: unlimited.
+    // Auto Loop is a Pro-only feature.
     const { data: sub } = await context.supabase
       .from("subscriptions")
       .select("plan")
       .eq("user_id", context.userId)
       .maybeSingle();
     if (!sub || sub.plan === "free") {
-      const { count } = await context.supabase
-        .from("post_loops")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", context.userId);
-      if ((count ?? 0) >= 1) {
-        throw new Error("Free plan allows 1 loop. Upgrade to Pro for more.");
-      }
+      throw new Error("Auto Loop is a Pro feature. Upgrade to Pro to automate posting.");
     }
 
     const nextRun = computeFirstRun({

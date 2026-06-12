@@ -114,8 +114,24 @@ async function runDueLoops(
 
   if (error || !loops) return 0;
 
+  // Auto Loop is Pro-only: skip (and pause) loops owned by non-Pro users.
+  const userIds = [...new Set((loops as LoopRow[]).map((l) => l.user_id))];
+  const { data: subs } = await supabaseAdmin
+    .from("subscriptions")
+    .select("user_id,plan")
+    .in("user_id", userIds);
+  const proUsers = new Set((subs ?? []).filter((s) => s.plan !== "free").map((s) => s.user_id));
+
   let created = 0;
   for (const loop of loops as LoopRow[]) {
+    if (!proUsers.has(loop.user_id)) {
+      // Free user — pause the loop so it stops being due every minute.
+      await supabaseAdmin
+        .from("post_loops")
+        .update({ active: false, updated_at: now.toISOString() })
+        .eq("id", loop.id);
+      continue;
+    }
     const advance = () =>
       computeNextRun({
         current: new Date(loop.next_run_at),

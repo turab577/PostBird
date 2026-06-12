@@ -59,6 +59,25 @@ export const generatePost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => GenerateInput.parse(data))
   .handler(async ({ data, context }) => {
+    // Free plan: 5 AI generations per day.
+    const { data: sub } = await context.supabase
+      .from("subscriptions")
+      .select("plan")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!sub || sub.plan === "free") {
+      const since = new Date();
+      since.setHours(0, 0, 0, 0);
+      const { count } = await context.supabase
+        .from("ai_generations")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", context.userId)
+        .gte("created_at", since.toISOString());
+      if ((count ?? 0) >= 5) {
+        throw new Error("Free plan: 5 AI generations per day. Upgrade to Pro for unlimited.");
+      }
+    }
+
     const { callGateway } = await import("./ai-gateway.server");
 
     const { content: raw, model } = await callGateway({

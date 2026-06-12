@@ -1,6 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Sparkles, CalendarClock, BarChart3, Zap, Check } from "lucide-react";
+
+function useIsAuthed() {
+  const [authed, setAuthed] = useState<boolean | null>(null);
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => setAuthed(!!data.session));
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setAuthed(!!s));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+  return authed;
+}
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -49,18 +61,34 @@ function Header() {
             Pricing
           </a>
         </nav>
-        <div className="flex items-center gap-2">
-          <Button asChild variant="ghost" size="sm">
-            <Link to="/auth">Sign in</Link>
-          </Button>
-          <Button asChild size="sm">
-            <Link to="/auth" search={{ mode: "signup" }}>
-              Start free
-            </Link>
-          </Button>
-        </div>
+        <HeaderAuth />
       </div>
     </header>
+  );
+}
+
+function HeaderAuth() {
+  const authed = useIsAuthed();
+  if (authed) {
+    return (
+      <div className="flex items-center gap-2">
+        <Button asChild size="sm">
+          <Link to="/dashboard">Dashboard</Link>
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex items-center gap-2">
+      <Button asChild variant="ghost" size="sm">
+        <Link to="/auth">Sign in</Link>
+      </Button>
+      <Button asChild size="sm">
+        <Link to="/auth" search={{ mode: "signup" }}>
+          Start free
+        </Link>
+      </Button>
+    </div>
   );
 }
 
@@ -166,9 +194,9 @@ const plans = [
     cadence: "forever",
     features: [
       "1 LinkedIn account",
-      "Up to 10 scheduled posts",
+      "3 scheduled posts",
+      "5 AI generations / day",
       "Image & document uploads",
-      "Schedule up to 7 days ahead",
     ],
     cta: "Start free",
   },

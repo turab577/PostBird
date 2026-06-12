@@ -93,12 +93,28 @@ function CreatePage() {
       return data;
     },
   });
+  // Real LinkedIn identity (name + profile picture) captured at OAuth — this is
+  // what actually shows on the published post, so prefer it in the preview.
+  const { data: linkedin } = useQuery({
+    queryKey: ["linkedin-preview-account", user.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("social_accounts")
+        .select("display_name,avatar_url,is_stub")
+        .eq("user_id", user.id)
+        .eq("platform", "linkedin")
+        .maybeSingle();
+      return data;
+    },
+  });
+  const li = linkedin && !linkedin.is_stub ? linkedin : null;
+
   const oauthAvatar =
     (user.user_metadata?.avatar_url as string | undefined) ??
     (user.user_metadata?.picture as string | undefined) ??
     null;
-  const authorName = profile?.full_name ?? user.email ?? "You";
-  const authorAvatar = profile?.avatar_url ?? oauthAvatar;
+  const authorName = li?.display_name ?? profile?.full_name ?? user.email ?? "You";
+  const authorAvatar = li?.avatar_url ?? profile?.avatar_url ?? oauthAvatar;
 
   // compose state
   const [assist, setAssist] = useState<"write" | "ai">("write");

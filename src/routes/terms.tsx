@@ -39,9 +39,9 @@ function TermsPage() {
       <Section heading="3. The Service">
         <P>
           Postbird lets you draft posts, generate content with AI, schedule posts, and publish them
-          to connected social accounts. Features include an AI weekly planner, a content calendar,
-          scheduling with automatic retries, and publishing logs. The Service is provided on an “as
-          is” and “as available” basis and may evolve over time.
+          to connected social accounts. Features include Auto Loop automated posting, a content
+          calendar, scheduling with automatic retries, and publishing logs. The Service is provided
+          on an “as is” and “as available” basis and may evolve over time.
         </P>
       </Section>
 
@@ -50,12 +50,12 @@ function TermsPage() {
         <List
           items={[
             <>
-              <strong>Free</strong> — $0. One LinkedIn account, up to 10 scheduled posts, image and
-              document uploads, and scheduling up to 7 days ahead.
+              <strong>Free</strong> — $0. One LinkedIn account, 3 scheduled posts, 5 AI generations
+              per day, and image and document uploads.
             </>,
             <>
-              <strong>Pro Monthly</strong> — $19 per month. Unlimited scheduled posts, the AI weekly
-              planner, AI hashtag and tone control, multiple content variations, and analytics.
+              <strong>Pro Monthly</strong> — $19 per month. Unlimited scheduled posts, Auto Loop
+              automated posting, unlimited AI generation, and priority support.
             </>,
             <>
               <strong>Pro Yearly</strong> — $190 per year. Everything in Pro Monthly with priority
@@ -64,16 +64,16 @@ function TermsPage() {
           ]}
         />
         <P>
-          Paid plans and checkout are being rolled out and may not yet be available in your account.
-          When live, payments are processed by Stripe, subscriptions renew automatically until
-          cancelled, and prices may change with notice. Plan limits (such as the Free plan’s
-          scheduled-post cap) are enforced by the Service.
+          Payments are processed by Safepay. Each paid term grants access for its duration (monthly
+          or yearly); prices may change with notice. Plan limits (such as the Free plan’s
+          3-scheduled-post and 5-AI-generations-per-day caps, and Pro-only Auto Loop) are enforced
+          by the Service.
         </P>
       </Section>
 
       <Section heading="5. AI-generated content">
         <P>
-          The AI planner produces suggested content based on the inputs you provide. AI output may be
+          The AI produces suggested content based on the inputs you provide. AI output may be
           inaccurate, generic, or unsuitable, and you are responsible for reviewing and editing it
           before publishing. You are solely responsible for everything you publish through the
           Service.

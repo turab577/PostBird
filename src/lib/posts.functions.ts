@@ -40,9 +40,9 @@ export const createPost = createServerFn({ method: "POST" })
         .select("id", { count: "exact", head: true })
         .eq("user_id", context.userId)
         .eq("status", "scheduled");
-      if ((count ?? 0) >= 10 && data.status === "scheduled") {
+      if ((count ?? 0) >= 3 && data.status === "scheduled") {
         throw new Error(
-          "Free plan limit reached (10 scheduled posts). Upgrade to Pro for unlimited.",
+          "Free plan limit reached (3 scheduled posts). Upgrade to Pro for unlimited.",
         );
       }
     }

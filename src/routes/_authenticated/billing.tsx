@@ -1,5 +1,5 @@
 import { createFileRoute, useRouteContext, useNavigate } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -37,7 +37,7 @@ const PLANS: {
     name: "Free",
     price: "$0",
     period: "forever",
-    features: ["Up to 10 scheduled posts", "Schedule 7 days ahead", "AI generation"],
+    features: ["3 scheduled posts", "5 AI generations / day", "Manual posting only"],
   },
   {
     key: "pro_monthly",
@@ -86,8 +86,37 @@ function BillingPage() {
     },
   });
 
-  // On mount: if returning from checkout, or just visiting, reconcile pending
-  // payments. Poll a few times after a success return (Safepay can lag).
+  // While checkout is open in another tab, poll Safepay (via syncSubscription)
+  // until the plan flips to Pro — no dependency on Safepay redirect/webhook.
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  function stopPolling() {
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  }
+  function startPolling() {
+    stopPolling();
+    let tries = 0;
+    pollRef.current = setInterval(async () => {
+      tries += 1;
+      try {
+        const r = await syncFn({});
+        if (r.upgraded || r.plan !== "free") {
+          stopPolling();
+          qc.invalidateQueries({ queryKey: ["subscription", user.id] });
+          toast.success("Payment confirmed — you're on Pro!");
+        }
+      } catch {
+        /* keep polling */
+      }
+      if (tries >= 60) stopPolling(); // ~4 min at 4s
+    }, 4000);
+  }
+  useEffect(() => stopPolling, []);
+
+  // On mount: reconcile any pending payment (catches returns even without a
+  // redirect). Poll a few extra times right after a success return.
   useEffect(() => {
     if (status === "cancelled") toast.error("Checkout cancelled.");
 
@@ -102,7 +131,10 @@ function BillingPage() {
   const upgradeMut = useMutation({
     mutationFn: (plan: "pro_monthly" | "pro_yearly") => checkoutFn({ data: { plan } }),
     onSuccess: (res) => {
-      window.location.href = res.url;
+      // Open the hosted checkout in a new tab; keep this tab and poll for upgrade.
+      window.open(res.url, "_blank", "noopener,noreferrer");
+      startPolling();
+      toast.message("Complete payment in the new tab — this page updates automatically.");
     },
     onError: (e: Error) => toast.error(e.message),
   });
