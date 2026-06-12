@@ -6,7 +6,6 @@ import {
   PenSquare,
   FileText,
   Repeat,
-  BarChart3,
   CreditCard,
   Settings,
   LogOut,
@@ -35,14 +34,13 @@ const nav = [
   { to: "/create", icon: PenSquare, label: "Create Post" },
   { to: "/drafts", icon: FileText, label: "Drafts" },
   { to: "/loops", icon: Repeat, label: "Auto Loop" },
-  { to: "/analytics", icon: BarChart3, label: "Analytics" },
   { to: "/billing", icon: CreditCard, label: "Billing" },
   { to: "/profile", icon: UserCircle, label: "Profile" },
   { to: "/settings", icon: Settings, label: "Settings" },
 ] as const;
 
 // Bottom-nav shows the 4 most-used destinations; the rest live behind "More".
-const PRIMARY_PATHS: readonly string[] = ["/dashboard", "/calendar", "/create", "/analytics"];
+const PRIMARY_PATHS: readonly string[] = ["/dashboard", "/calendar", "/create", "/loops"];
 const primaryNav = nav.filter((i) => PRIMARY_PATHS.includes(i.to));
 const moreNav = nav.filter((i) => !PRIMARY_PATHS.includes(i.to));
 
@@ -185,7 +183,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <>
                 <div className="size-2 shrink-0 animate-pulse rounded-full bg-emerald-500" />
                 <span className="truncate text-xs font-medium uppercase tracking-widest text-text-muted">
-                  LinkedIn: Connected{linkedin.is_stub ? " (demo)" : ""}
+                  LinkedIn: Connected
                 </span>
               </>
             ) : (
@@ -239,7 +237,7 @@ function MobileBottomNav({
 }) {
   const moreActive = moreNav.some((i) => isActive(pathname, i.to));
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-border-subtle bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-sm md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-border-subtle bg-surface/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur-sm md:hidden">
       {primaryNav.map((item) => {
         const active = isActive(pathname, item.to);
         return (
@@ -247,11 +245,18 @@ function MobileBottomNav({
             key={item.to}
             to={item.to}
             className={
-              "flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[10px] font-medium transition-colors " +
+              "flex flex-1 flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-medium transition-colors " +
               (active ? "text-accent-indigo" : "text-text-muted hover:text-foreground")
             }
           >
-            <item.icon className="size-5" />
+            <span
+              className={
+                "flex h-8 w-14 items-center justify-center rounded-full transition-colors " +
+                (active ? "bg-accent-indigo/15" : "")
+              }
+            >
+              <item.icon className="size-5" />
+            </span>
             {item.label}
           </Link>
         );
@@ -260,11 +265,18 @@ function MobileBottomNav({
       <Sheet>
         <SheetTrigger
           className={
-            "flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[10px] font-medium transition-colors " +
+            "flex flex-1 flex-col items-center justify-center gap-1 py-1.5 text-[10px] font-medium transition-colors " +
             (moreActive ? "text-accent-indigo" : "text-text-muted hover:text-foreground")
           }
         >
-          <Menu className="size-5" />
+          <span
+            className={
+              "flex h-8 w-14 items-center justify-center rounded-full transition-colors " +
+              (moreActive ? "bg-accent-indigo/15" : "")
+            }
+          >
+            <Menu className="size-5" />
+          </span>
           More
         </SheetTrigger>
         <SheetContent side="bottom" className="rounded-t-2xl border-border-subtle bg-surface">

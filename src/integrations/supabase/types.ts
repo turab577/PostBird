@@ -298,12 +298,47 @@ export type Database = {
         }
         Relationships: []
       }
+      payment_sessions: {
+        Row: {
+          amount: number
+          created_at: string
+          currency: string
+          plan: Database["public"]["Enums"]["subscription_plan"]
+          status: string
+          tracker: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          currency?: string
+          plan: Database["public"]["Enums"]["subscription_plan"]
+          status?: string
+          tracker: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          currency?: string
+          plan?: Database["public"]["Enums"]["subscription_plan"]
+          status?: string
+          tracker?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       subscriptions: {
         Row: {
           created_at: string
           current_period_end: string | null
           id: string
           plan: Database["public"]["Enums"]["subscription_plan"]
+          provider: string | null
+          provider_tracker: string | null
           status: Database["public"]["Enums"]["subscription_status"]
           stripe_customer_id: string | null
           stripe_subscription_id: string | null
@@ -315,6 +350,8 @@ export type Database = {
           current_period_end?: string | null
           id?: string
           plan?: Database["public"]["Enums"]["subscription_plan"]
+          provider?: string | null
+          provider_tracker?: string | null
           status?: Database["public"]["Enums"]["subscription_status"]
           stripe_customer_id?: string | null
           stripe_subscription_id?: string | null
@@ -326,6 +363,8 @@ export type Database = {
           current_period_end?: string | null
           id?: string
           plan?: Database["public"]["Enums"]["subscription_plan"]
+          provider?: string | null
+          provider_tracker?: string | null
           status?: Database["public"]["Enums"]["subscription_status"]
           stripe_customer_id?: string | null
           stripe_subscription_id?: string | null

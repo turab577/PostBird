@@ -1,7 +1,9 @@
 import { createFileRoute, useNavigate, Link, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { checkEmailRegistered } from "@/lib/auth.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -34,8 +36,9 @@ export const Route = createFileRoute("/auth")({
 
 function AuthPage() {
   const navigate = useNavigate();
+  const checkEmailFn = useServerFn(checkEmailRegistered);
   const { mode: initialMode, redirect: redirectTo } = Route.useSearch();
-  const [mode, setMode] = useState<"signin" | "signup">(initialMode ?? "signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "reset">(initialMode ?? "signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
@@ -73,6 +76,28 @@ function AuthPage() {
     }
   }
 
+  async function handleForgot(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    try {
+      const { exists } = await checkEmailFn({ data: { email } });
+      if (!exists) {
+        toast.error("No account found with this email.");
+        return;
+      }
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (error) throw error;
+      toast.success("Password reset link sent. Check your email.");
+      setMode("signin");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Could not send reset link");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   async function handleGoogle() {
     setLoading(true);
     try {
@@ -98,79 +123,132 @@ function AuthPage() {
         </Link>
         <div className="rounded-2xl border border-border-subtle bg-surface p-6">
           <h1 className="text-xl font-semibold tracking-tight">
-            {mode === "signup" ? "Create your account" : "Welcome back"}
+            {mode === "signup"
+              ? "Create your account"
+              : mode === "reset"
+                ? "Reset your password"
+                : "Welcome back"}
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {mode === "signup"
               ? "Start scheduling smarter in 60 seconds."
-              : "Sign in to continue to Postbird."}
+              : mode === "reset"
+                ? "Enter your email and we'll send you a reset link."
+                : "Sign in to continue to Postbird."}
           </p>
 
-          <Button
-            type="button"
-            variant="outline"
-            className="mt-6 w-full"
-            onClick={handleGoogle}
-            disabled={loading}
-          >
-            <GoogleIcon /> Continue with Google
-          </Button>
+          {mode !== "reset" && (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-6 w-full"
+                onClick={handleGoogle}
+                disabled={loading}
+              >
+                <GoogleIcon /> Continue with Google
+              </Button>
 
-          <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
-            <span className="h-px flex-1 bg-border-subtle" /> or{" "}
-            <span className="h-px flex-1 bg-border-subtle" />
-          </div>
+              <div className="my-6 flex items-center gap-3 text-xs text-muted-foreground">
+                <span className="h-px flex-1 bg-border-subtle" /> or{" "}
+                <span className="h-px flex-1 bg-border-subtle" />
+              </div>
+            </>
+          )}
 
-          <form onSubmit={handleEmailAuth} className="space-y-4">
-            {mode === "signup" && (
+          {mode === "reset" ? (
+            <form onSubmit={handleForgot} className="mt-6 space-y-4">
               <div className="space-y-1.5">
-                <Label htmlFor="name">Full name</Label>
+                <Label htmlFor="reset-email">Email</Label>
                 <Input
-                  id="name"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
+                  id="reset-email"
+                  type="email"
                   required
-                  placeholder="Alex Rivers"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
                 />
               </div>
-            )}
-            <div className="space-y-1.5">
-              <Label htmlFor="email">Email</Label>
-              <Input
-                id="email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@example.com"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="password">Password</Label>
-              <PasswordInput
-                id="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-              />
-            </div>
-            <Button type="submit" className="w-full" disabled={loading}>
-              {loading ? "..." : mode === "signup" ? "Create account" : "Sign in"}
-            </Button>
-          </form>
+              <Button type="submit" className="w-full" disabled={loading}>
+                {loading ? "..." : "Send reset link"}
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handleEmailAuth} className="space-y-4">
+              {mode === "signup" && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="name">Full name</Label>
+                  <Input
+                    id="name"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    required
+                    placeholder="Alex Rivers"
+                  />
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@example.com"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password">Password</Label>
+                  {mode === "signin" && (
+                    <button
+                      type="button"
+                      className="text-xs font-medium text-accent-indigo hover:underline"
+                      onClick={() => setMode("reset")}
+                    >
+                      Forgot password?
+                    </button>
+                  )}
+                </div>
+                <PasswordInput
+                  id="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </div>
+              <Button type="submit" className="w-full" disabled={loading}>
+                {loading ? "..." : mode === "signup" ? "Create account" : "Sign in"}
+              </Button>
+            </form>
+          )}
 
-          <p className="mt-6 text-center text-xs text-muted-foreground">
-            {mode === "signup" ? "Already have an account?" : "New to Postbird?"}{" "}
-            <button
-              type="button"
-              className="font-medium text-accent-indigo hover:underline"
-              onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
-            >
-              {mode === "signup" ? "Sign in" : "Create one"}
-            </button>
-          </p>
+          {mode === "reset" ? (
+            <p className="mt-6 text-center text-xs text-muted-foreground">
+              Remember it?{" "}
+              <button
+                type="button"
+                className="font-medium text-accent-indigo hover:underline"
+                onClick={() => setMode("signin")}
+              >
+                Back to sign in
+              </button>
+            </p>
+          ) : (
+            <p className="mt-6 text-center text-xs text-muted-foreground">
+              {mode === "signup" ? "Already have an account?" : "New to Postbird?"}{" "}
+              <button
+                type="button"
+                className="font-medium text-accent-indigo hover:underline"
+                onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
+              >
+                {mode === "signup" ? "Sign in" : "Create one"}
+              </button>
+            </p>
+          )}
         </div>
 
         <p className="mt-6 text-center text-xs text-muted-foreground">

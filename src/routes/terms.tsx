@@ -85,8 +85,7 @@ function TermsPage() {
           To publish, you connect third-party accounts such as LinkedIn and grant Postbird the
           access required to post on your behalf. Your use of those platforms remains subject to
           their own terms and policies. You must not use Postbird in any way that violates the rules
-          of a connected platform. LinkedIn publishing may operate in a demo mode until live
-          integration is enabled.
+          of a connected platform.
         </P>
       </Section>
 

@@ -39,36 +39,44 @@ function DashboardPage() {
     ai: posts.filter((p) => p.ai_generated).length,
   };
 
-  const upcoming = posts
-    .filter((p) => p.status === "scheduled" && p.scheduled_at)
-    .slice(0, 5);
+  const upcoming = posts.filter((p) => p.status === "scheduled" && p.scheduled_at).slice(0, 5);
 
   const weekStart = startOfWeek(new Date(), { weekStartsOn: 1 });
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
   return (
     <div className="overflow-y-auto p-4 sm:p-6 md:p-8">
-      <div className="mb-8 flex items-end justify-between">
+      <div className="mb-6 flex flex-col gap-3 sm:mb-8 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">Performance Overview</h1>
-          <p className="text-text-muted">Your content reach this week.</p>
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Performance Overview</h1>
+          <p className="text-sm text-text-muted sm:text-base">Your content reach this week.</p>
         </div>
-        <Button asChild className="shadow-lg shadow-accent-indigo/30">
+        <Button asChild className="w-full shadow-lg shadow-accent-indigo/30 sm:w-auto">
           <Link to="/create">
             <Plus className="size-4" /> New Schedule
           </Link>
         </Button>
       </div>
 
-      <div className="mb-8 grid grid-cols-2 gap-6 md:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:gap-6 md:grid-cols-4">
         <StatCard label="Scheduled" value={counts.scheduled} icon={CalIcon} />
-        <StatCard label="Published" value={counts.published} icon={CheckCircle2} accent="text-accent-indigo" />
+        <StatCard
+          label="Published"
+          value={counts.published}
+          icon={CheckCircle2}
+          accent="text-accent-indigo"
+        />
         <StatCard label="Failed" value={counts.failed} icon={AlertCircle} accent="text-rose-500" />
-        <StatCard label="AI-Generated" value={counts.ai} icon={Sparkles} accent="text-emerald-400" />
+        <StatCard
+          label="AI-Generated"
+          value={counts.ai}
+          icon={Sparkles}
+          accent="text-emerald-400"
+        />
       </div>
 
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div className="lg:col-span-8">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:gap-8">
+        <div className="order-2 lg:order-1 lg:col-span-8">
           <div className="overflow-hidden rounded-2xl border border-border-subtle bg-surface">
             <div className="flex items-center justify-between border-b border-border-subtle bg-white/[0.02] p-4">
               <h2 className="font-semibold">Weekly Forecast</h2>
@@ -77,39 +85,49 @@ function DashboardPage() {
               </span>
             </div>
             <div className="overflow-x-auto">
-            <div className="grid h-96 min-w-[560px] grid-cols-7">
-              {days.map((day, i) => {
-                const dayPosts = posts.filter((p) => p.scheduled_at && isSameDay(new Date(p.scheduled_at), day));
-                const today = isToday(day);
-                return (
-                  <div
-                    key={i}
-                    className={
-                      "space-y-2 border-r border-border-subtle p-3 last:border-r-0 " +
-                      (today ? "bg-white/[0.02]" : "")
-                    }
-                  >
-                    <p className={"mb-3 text-[10px] font-bold uppercase " + (today ? "text-foreground" : "text-text-muted")}>
-                      {format(day, "EEE")}{today ? " (Today)" : ""}
-                    </p>
-                    {dayPosts.map((p) => (
-                      <div
-                        key={p.id}
-                        className="rounded-md border border-accent-indigo/20 bg-accent-indigo/10 p-2 text-[11px] leading-tight"
+              <div className="grid h-72 min-w-[560px] grid-cols-7 sm:h-96">
+                {days.map((day, i) => {
+                  const dayPosts = posts.filter(
+                    (p) => p.scheduled_at && isSameDay(new Date(p.scheduled_at), day),
+                  );
+                  const today = isToday(day);
+                  return (
+                    <div
+                      key={i}
+                      className={
+                        "space-y-2 border-r border-border-subtle p-3 last:border-r-0 " +
+                        (today ? "bg-white/[0.02]" : "")
+                      }
+                    >
+                      <p
+                        className={
+                          "mb-3 text-[10px] font-bold uppercase " +
+                          (today ? "text-foreground" : "text-text-muted")
+                        }
                       >
-                        {format(new Date(p.scheduled_at!), "h:mm a")}
-                        <div className="mt-1 line-clamp-2 text-text-muted">{p.content.slice(0, 40)}</div>
-                      </div>
-                    ))}
-                  </div>
-                );
-              })}
-            </div>
+                        {format(day, "EEE")}
+                        {today ? " (Today)" : ""}
+                      </p>
+                      {dayPosts.map((p) => (
+                        <div
+                          key={p.id}
+                          className="rounded-md border border-accent-indigo/20 bg-accent-indigo/10 p-2 text-[11px] leading-tight"
+                        >
+                          {format(new Date(p.scheduled_at!), "h:mm a")}
+                          <div className="mt-1 line-clamp-2 text-text-muted">
+                            {p.content.slice(0, 40)}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </div>
         </div>
 
-        <div className="space-y-6 lg:col-span-4">
+        <div className="order-1 space-y-6 lg:order-2 lg:col-span-4">
           <div className="rounded-2xl border border-accent-indigo/30 bg-zinc-900 p-6">
             <h3 className="mb-2 text-lg font-bold">Create with AI</h3>
             <p className="mb-4 text-sm text-text-muted">
@@ -128,7 +146,12 @@ function DashboardPage() {
             </h3>
             <div className="space-y-4">
               {upcoming.length === 0 && (
-                <p className="text-sm text-text-muted">Nothing scheduled yet. <Link to="/create" className="text-accent-indigo">Create one →</Link></p>
+                <p className="text-sm text-text-muted">
+                  Nothing scheduled yet.{" "}
+                  <Link to="/create" className="text-accent-indigo">
+                    Create one →
+                  </Link>
+                </p>
               )}
               {upcoming.map((p) => (
                 <div key={p.id} className="flex items-center gap-3">
@@ -164,12 +187,12 @@ function StatCard({
   accent?: string;
 }) {
   return (
-    <div className="rounded-2xl border border-border-subtle bg-surface p-5">
-      <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-text-muted">{label}</p>
-        <Icon className={"size-4 " + (accent ?? "text-text-muted")} />
+    <div className="rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5">
+      <div className="flex items-center justify-between gap-2">
+        <p className="truncate text-xs font-medium text-text-muted sm:text-sm">{label}</p>
+        <Icon className={"size-4 shrink-0 " + (accent ?? "text-text-muted")} />
       </div>
-      <p className={"mt-1 text-2xl font-bold " + (accent ?? "")}>{value}</p>
+      <p className={"mt-1 text-3xl font-bold " + (accent ?? "")}>{value}</p>
     </div>
   );
 }

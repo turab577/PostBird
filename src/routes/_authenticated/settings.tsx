@@ -84,21 +84,17 @@ function SettingsPage() {
             <h2 className="font-semibold">LinkedIn</h2>
             <p className="mt-1 text-sm text-text-muted">
               {account
-                ? `Connected as ${account.display_name ?? account.platform_user_id}${
-                    account.is_stub ? " (demo mode)" : ""
-                  }`
+                ? `Connected as ${account.display_name ?? account.platform_user_id}`
                 : "Connect your LinkedIn account to start publishing."}
             </p>
-            {account?.is_stub && (
-              <p className="mt-2 text-xs text-amber-400">
-                Demo account connected. Disconnect and reconnect to switch to a real LinkedIn
-                account for live publishing.
-              </p>
-            )}
           </div>
           <div>
             {account ? (
-              <Button variant="outline" onClick={() => disconnectMut.mutate()} disabled={disconnectMut.isPending}>
+              <Button
+                variant="outline"
+                onClick={() => disconnectMut.mutate()}
+                disabled={disconnectMut.isPending}
+              >
                 Disconnect
               </Button>
             ) : (

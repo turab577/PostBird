@@ -46,8 +46,7 @@ function PrivacyPage() {
             <>
               <strong>Connected social accounts.</strong> When you connect LinkedIn, we store the
               account identifier, display name, access and refresh tokens, granted scopes, and token
-              expiry needed to publish on your behalf. (LinkedIn publishing currently runs in a demo
-              mode; see Section 5.)
+              expiry needed to publish on your behalf.
             </>,
             <>
               <strong>Content you create.</strong> Post drafts, text content, hashtags, uploaded
@@ -55,7 +54,7 @@ function PrivacyPage() {
             </>,
             <>
               <strong>AI generation data.</strong> The topics, tone, audience, and length you submit
-              to the AI planner, along with the generated content and the model used.
+              to our AI features, along with the generated content and the model used.
             </>,
             <>
               <strong>Billing information.</strong> If and when paid plans launch, subscription
@@ -85,7 +84,7 @@ function PrivacyPage() {
 
       <Section heading="4. AI processing">
         <P>
-          When you use the AI planner, the topic and preferences you provide are sent to our AI
+          When you use our AI features, the topic and preferences you provide are sent to our AI
           provider (the Lovable AI Gateway, which routes requests to large language models such as
           Google Gemini) to generate post content. We send only the inputs needed to fulfil your
           request. Generated content is stored in your account so you can review and reuse it.
@@ -94,11 +93,9 @@ function PrivacyPage() {
 
       <Section heading="5. LinkedIn publishing">
         <P>
-          Postbird is designed to publish on your behalf to LinkedIn using the access you grant when
-          connecting your account. At this time LinkedIn publishing operates in a demo (stub) mode
-          and does not post to the live LinkedIn API; connected-account records may therefore be
-          marked as demo. When live publishing is enabled, we will use your stored tokens solely to
-          publish the content you schedule and to record the result in your publishing logs.
+          Postbird publishes on your behalf to LinkedIn using the access you grant when connecting
+          your account. We use your stored tokens solely to publish the content you schedule and to
+          record the result in your publishing logs.
         </P>
       </Section>
 

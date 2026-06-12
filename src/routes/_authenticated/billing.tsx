@@ -1,51 +1,185 @@
-import { createFileRoute, useRouteContext } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { createFileRoute, useRouteContext, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { z } from "zod";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
-import { CreditCard, Check } from "lucide-react";
+import { createCheckout, checkoutStatus } from "@/lib/billing.functions";
+import { CreditCard, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+
+const search = z.object({
+  status: z.enum(["success", "cancelled"]).optional(),
+  tracker: z.string().optional(),
+});
 
 export const Route = createFileRoute("/_authenticated/billing")({
+  validateSearch: search,
   head: () => ({ meta: [{ title: "Billing — Postbird" }] }),
   component: BillingPage,
 });
 
+const MONTHLY_PRICE = import.meta.env.VITE_PRO_MONTHLY_PRICE as string | undefined;
+const YEARLY_PRICE = import.meta.env.VITE_PRO_YEARLY_PRICE as string | undefined;
+
+type PlanKey = "free" | "pro_monthly" | "pro_yearly";
+
+const PLANS: {
+  key: PlanKey;
+  name: string;
+  price?: string;
+  period: string;
+  features: string[];
+}[] = [
+  {
+    key: "free",
+    name: "Free",
+    price: "$0",
+    period: "forever",
+    features: ["Up to 10 scheduled posts", "Schedule 7 days ahead", "AI generation"],
+  },
+  {
+    key: "pro_monthly",
+    name: "Pro Monthly",
+    price: MONTHLY_PRICE ? `$${MONTHLY_PRICE}` : undefined,
+    period: "per month",
+    features: ["Unlimited scheduled posts", "Auto Loop automation", "Priority AI generation"],
+  },
+  {
+    key: "pro_yearly",
+    name: "Pro Yearly",
+    price: YEARLY_PRICE ? `$${YEARLY_PRICE}` : undefined,
+    period: "per year",
+    features: ["Everything in Pro Monthly", "2 months free", "Best value"],
+  },
+];
+
 function BillingPage() {
   const { user } = useRouteContext({ from: "/_authenticated" });
+  const { status, tracker } = Route.useSearch();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const checkoutFn = useServerFn(createCheckout);
+  const statusFn = useServerFn(checkoutStatus);
+
   const { data: sub } = useQuery({
     queryKey: ["subscription", user.id],
     queryFn: async () => {
       const { data } = await supabase
         .from("subscriptions")
-        .select("plan")
+        .select("plan,status,current_period_end")
         .eq("user_id", user.id)
         .maybeSingle();
       return data;
     },
   });
 
-  return (
-    <div className="p-4 sm:p-6 md:p-8">
-      <h1 className="text-3xl font-bold tracking-tight">Billing</h1>
-      <p className="text-text-muted">Manage your Postbird plan.</p>
+  // Handle return from Safepay checkout.
+  useEffect(() => {
+    if (!status) return;
+    if (status === "cancelled") {
+      toast.error("Checkout cancelled.");
+    } else if (status === "success" && tracker) {
+      statusFn({ data: { tracker } })
+        .then((r) => {
+          if (r.status === "paid") toast.success("Payment confirmed. Plan upgraded!");
+          else toast.message("Payment received — confirming. Your plan updates shortly.");
+          qc.invalidateQueries({ queryKey: ["subscription", user.id] });
+        })
+        .catch(() => {});
+    }
+    // Clear the query params so a refresh doesn't re-toast.
+    navigate({ to: "/billing", replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, tracker]);
 
-      <div className="mt-8 max-w-md rounded-2xl border border-accent-indigo/30 bg-surface p-6">
-        <div className="flex items-center gap-2 text-accent-indigo">
-          <CreditCard className="size-4" />
-          <span className="text-xs font-bold uppercase tracking-wider">Current Plan</span>
-        </div>
-        <p className="mt-2 text-2xl font-bold capitalize">
-          {sub?.plan?.replace("_", " ") ?? "Free"}
-        </p>
-        <ul className="mt-4 space-y-2 text-sm text-text-muted">
-          <li className="flex gap-2"><Check className="size-4 text-emerald-400" /> Up to 10 scheduled posts</li>
-          <li className="flex gap-2"><Check className="size-4 text-emerald-400" /> Schedule 7 days ahead</li>
-          <li className="flex gap-2"><Check className="size-4 text-emerald-400" /> AI generation</li>
-        </ul>
-        <Button className="mt-6 w-full" disabled>
-          Upgrade — coming soon
-        </Button>
-        <p className="mt-2 text-center text-xs text-text-muted">Stripe checkout wires up in the next phase.</p>
+  const upgradeMut = useMutation({
+    mutationFn: (plan: "pro_monthly" | "pro_yearly") => checkoutFn({ data: { plan } }),
+    onSuccess: (res) => {
+      window.location.href = res.url;
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const currentPlan = (sub?.plan ?? "free") as PlanKey;
+
+  return (
+    <div className="overflow-y-auto p-4 sm:p-6 md:p-8">
+      <div className="mb-6 sm:mb-8">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Billing</h1>
+        <p className="text-sm text-text-muted sm:text-base">Manage your Postbird plan.</p>
       </div>
+
+      <div className="mb-8 flex items-center gap-2 rounded-2xl border border-accent-indigo/30 bg-surface p-4">
+        <CreditCard className="size-4 text-accent-indigo" />
+        <span className="text-xs font-bold uppercase tracking-wider text-accent-indigo">
+          Current plan:
+        </span>
+        <span className="text-sm font-semibold capitalize">{currentPlan.replace("_", " ")}</span>
+        {sub?.current_period_end && currentPlan !== "free" && (
+          <span className="ml-auto text-xs text-text-muted">
+            Renews {new Date(sub.current_period_end).toLocaleDateString()}
+          </span>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        {PLANS.map((plan) => {
+          const isCurrent = plan.key === currentPlan;
+          const isPro = plan.key !== "free";
+          return (
+            <div
+              key={plan.key}
+              className={
+                "flex flex-col rounded-2xl border bg-surface p-6 " +
+                (isCurrent ? "border-accent-indigo" : "border-border-subtle")
+              }
+            >
+              <h2 className="text-lg font-bold">{plan.name}</h2>
+              <div className="mt-2 flex items-baseline gap-1">
+                <span className="text-3xl font-bold">{plan.price ?? "—"}</span>
+                <span className="text-sm text-text-muted">/ {plan.period}</span>
+              </div>
+              <ul className="mt-4 flex-1 space-y-2 text-sm text-text-muted">
+                {plan.features.map((f) => (
+                  <li key={f} className="flex gap-2">
+                    <Check className="size-4 shrink-0 text-emerald-400" /> {f}
+                  </li>
+                ))}
+              </ul>
+
+              {isCurrent ? (
+                <Button className="mt-6 w-full" variant="outline" disabled>
+                  Current plan
+                </Button>
+              ) : isPro ? (
+                <Button
+                  className="mt-6 w-full"
+                  onClick={() => upgradeMut.mutate(plan.key as "pro_monthly" | "pro_yearly")}
+                  disabled={upgradeMut.isPending || !plan.price}
+                >
+                  {upgradeMut.isPending ? (
+                    <Loader2 className="size-4 animate-spin" />
+                  ) : plan.price ? (
+                    `Upgrade to ${plan.name}`
+                  ) : (
+                    "Price not set"
+                  )}
+                </Button>
+              ) : (
+                <Button className="mt-6 w-full" variant="outline" disabled>
+                  Free
+                </Button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="mt-6 text-center text-xs text-text-muted">
+        Payments secured by Safepay. Cards and local payment methods supported.
+      </p>
     </div>
   );
 }
