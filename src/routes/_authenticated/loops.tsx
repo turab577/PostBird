@@ -172,8 +172,8 @@ function LoopsPage() {
           )}
 
           <p className="mt-2 text-xs text-text-muted">
-            {topics.length} topic{topics.length === 1 ? "" : "s"}. AI rotates through them randomly
-            and won't repeat the last one.
+            {topics.length} topic{topics.length === 1 ? "" : "s"}. Each run AI picks distinct topics
+            (no repeats) and posts them together.
           </p>
         </div>
 
@@ -250,8 +250,7 @@ function LoopsPage() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
           <p className="flex items-center gap-2 text-xs text-text-muted">
             <Clock className="size-3" />
-            {cadenceText(count, unit)}, at {postTime} ({BROWSER_TZ}). Posts spread evenly across the
-            period.
+            {cadenceText(count, unit)}, all at {postTime} ({BROWSER_TZ}). Then repeats next {unit}.
           </p>
           <Button
             onClick={() => createMut.mutate()}

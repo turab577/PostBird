@@ -1,11 +1,10 @@
 // Pure date math for the "loop post" engine. No secrets, no Supabase — safe to
 // import from both server functions and the publish-due route.
 //
-// Cadence model: posts are spread EVENLY across the period. "2 posts weekly"
-// fires every 3.5 days; "3 posts monthly" every ~10 days. The interval is
-// anchored to `post_time` in the loop's timezone for the first run, then simply
-// advanced by the interval thereafter (time-of-day stays put for daily cadence;
-// for multi-per-period cadences it drifts evenly across the period).
+// Cadence model: BURST. Every period the loop fires `frequency_count` posts at
+// once, all at `post_time` in the loop's timezone. "2 posts daily" => 2 posts
+// each day at the set time; "3 posts weekly" => 3 posts once a week. The step
+// between bursts is exactly one period (day/week/month).
 
 export type FrequencyUnit = "day" | "week" | "month";
 
@@ -16,9 +15,9 @@ const PERIOD_MS: Record<FrequencyUnit, number> = {
   month: 30 * DAY_MS,
 };
 
-export function intervalMs(count: number, unit: FrequencyUnit): number {
-  const c = Math.max(1, Math.floor(count));
-  return PERIOD_MS[unit] / c;
+// One full period between bursts. frequency_count = posts PER burst, not cadence.
+export function intervalMs(unit: FrequencyUnit): number {
+  return PERIOD_MS[unit];
 }
 
 // How many minutes to ADD to a UTC instant to get wall-clock time in `timeZone`.
@@ -85,32 +84,56 @@ function parseHHmm(postTime: string): { h: number; mi: number } {
 export function computeFirstRun(opts: {
   postTime: string;
   timezone: string;
-  count: number;
   unit: FrequencyUnit;
   from: Date;
 }): Date {
-  const { postTime, timezone, count, unit, from } = opts;
+  const { postTime, timezone, unit, from } = opts;
   const { h, mi } = parseHHmm(postTime);
   const { y, mo, d } = localYMD(from, timezone);
   let next = wallToUtc(y, mo, d, h, mi, timezone).getTime();
-  const step = intervalMs(count, unit);
-  // If today's slot already passed, walk forward one interval at a time.
+  const step = intervalMs(unit);
+  // If today's slot already passed, walk forward one period at a time.
   while (next <= from.getTime()) next += step;
   return new Date(next);
 }
 
-// Advance an existing schedule past `from`, keeping the cadence aligned to the
-// original anchor. Catches up if the worker was down for several intervals.
-export function computeNextRun(opts: {
-  current: Date;
-  count: number;
-  unit: FrequencyUnit;
-  from: Date;
-}): Date {
-  const step = intervalMs(opts.count, opts.unit);
+// Advance the next burst one period past `from`, keeping it anchored to the
+// original time. Catches up if the worker was down for several periods.
+export function computeNextRun(opts: { current: Date; unit: FrequencyUnit; from: Date }): Date {
+  const step = intervalMs(opts.unit);
   let next = opts.current.getTime() + step;
   while (next <= opts.from.getTime()) next += step;
   return new Date(next);
+}
+
+// Pick `count` distinct topics for one burst — no repeats within the burst, and
+// avoiding the immediately-previous pick when the pool allows. Falls back to
+// reusing topics only if the pool is smaller than the requested count.
+export function pickTopics(
+  topics: string[],
+  count: number,
+  lastTopic: string | null | undefined,
+  recent: string[] = [],
+  rand: () => number = Math.random,
+): string[] {
+  const pool = topics.map((t) => t.trim()).filter(Boolean);
+  if (pool.length === 0) return [];
+
+  const want = Math.max(1, Math.floor(count));
+  const picks: string[] = [];
+  const usedThisBurst = new Set<string>();
+  let avoid = lastTopic;
+
+  for (let i = 0; i < want; i++) {
+    const fresh = pool.filter((t) => !usedThisBurst.has(t));
+    // Once every topic is used this burst, allow reuse (pool < count).
+    const basePool = fresh.length > 0 ? fresh : pool;
+    const pick = pickTopic(basePool, avoid, recent, rand);
+    picks.push(pick);
+    usedThisBurst.add(pick);
+    avoid = pick; // don't repeat back-to-back inside the burst either
+  }
+  return picks;
 }
 
 // Pick a topic at random, never repeating the immediately-previous one, and

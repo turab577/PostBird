@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { callGateway } from "@/lib/ai-gateway.server";
-import { computeNextRun, pickTopic, type FrequencyUnit } from "@/lib/loop-schedule";
+import { computeNextRun, pickTopics, type FrequencyUnit } from "@/lib/loop-schedule";
 
 type LoopRow = {
   id: string;
@@ -96,8 +96,9 @@ function guardAndRun(request: Request): Promise<Response> {
 }
 
 // Materialize due "loop posts" into scheduled posts (scheduled_at = now) so the
-// publish pass below generates + publishes them in the same run. Picks a random
-// topic that isn't the previous one, then advances the loop's next_run_at.
+// publish pass below generates + publishes them in the same run. BURST: emits
+// `frequency_count` distinct-topic posts per due loop, then advances next_run_at
+// by one full period.
 async function runDueLoops(
   supabaseAdmin: Awaited<typeof import("@/integrations/supabase/client.server")>["supabaseAdmin"],
   now: Date,
@@ -118,7 +119,6 @@ async function runDueLoops(
     const advance = () =>
       computeNextRun({
         current: new Date(loop.next_run_at),
-        count: loop.frequency_count,
         unit: loop.frequency_unit as FrequencyUnit,
         from: now,
       }).toISOString();
@@ -134,37 +134,45 @@ async function runDueLoops(
         continue;
       }
 
-      const pick = pickTopic(topics, loop.last_topic, loop.recent_topics ?? []);
+      // One burst = frequency_count distinct posts, all due now.
+      const picks = pickTopics(
+        topics,
+        loop.frequency_count,
+        loop.last_topic,
+        loop.recent_topics ?? [],
+      );
 
-      await supabaseAdmin.from("posts").insert({
-        user_id: loop.user_id,
-        platform: "linkedin",
-        content: "",
-        status: "scheduled",
-        scheduled_at: now.toISOString(),
-        ai_generated: true,
-        auto_topic: pick,
-        auto_tone: loop.tone,
-        auto_audience: loop.audience,
-        auto_length: loop.length,
-      });
+      await supabaseAdmin.from("posts").insert(
+        picks.map((pick) => ({
+          user_id: loop.user_id,
+          platform: "linkedin" as const,
+          content: "",
+          status: "scheduled" as const,
+          scheduled_at: now.toISOString(),
+          ai_generated: true,
+          auto_topic: pick,
+          auto_tone: loop.tone,
+          auto_audience: loop.audience,
+          auto_length: loop.length,
+        })),
+      );
 
-      // Track recent picks so we don't repeat until the pool is exhausted.
-      const recent = [pick, ...(loop.recent_topics ?? [])]
+      // Track recent picks (whole burst) so the next one avoids them.
+      const recent = [...picks.slice().reverse(), ...(loop.recent_topics ?? [])]
         .filter(Boolean)
         .slice(0, Math.max(1, Math.min(topics.length - 1, 10)));
 
       await supabaseAdmin
         .from("post_loops")
         .update({
-          last_topic: pick,
+          last_topic: picks[picks.length - 1] ?? loop.last_topic,
           recent_topics: recent,
           next_run_at: advance(),
           updated_at: now.toISOString(),
         })
         .eq("id", loop.id);
 
-      created++;
+      created += picks.length;
     } catch {
       // Best-effort: still advance the schedule so one bad loop can't stall.
       await supabaseAdmin

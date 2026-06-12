@@ -59,7 +59,6 @@ export const createLoop = createServerFn({ method: "POST" })
     const nextRun = computeFirstRun({
       postTime: data.post_time,
       timezone: data.timezone,
-      count: data.frequency_count,
       unit: data.frequency_unit as FrequencyUnit,
       from: new Date(),
     });
@@ -133,7 +132,6 @@ export const updateLoop = createServerFn({ method: "POST" })
       updatePayload.next_run_at = computeFirstRun({
         postTime: patch.post_time ?? current.post_time,
         timezone: patch.timezone ?? current.timezone,
-        count: patch.frequency_count ?? current.frequency_count,
         unit: (patch.frequency_unit ?? current.frequency_unit) as FrequencyUnit,
         from: new Date(),
       }).toISOString();
