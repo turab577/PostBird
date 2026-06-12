@@ -13,11 +13,6 @@ const GenerateInput = z.object({
     .default("general"),
 });
 
-const PlanInput = z.object({
-  topics: z.record(z.string(), z.string().max(500)),
-  tone: z.string().optional(),
-});
-
 type GeneratedPost = {
   content: string;
   hashtags: string[];
@@ -91,50 +86,4 @@ export const generatePost = createServerFn({ method: "POST" })
     });
 
     return result;
-  });
-
-export const generateWeeklyPlan = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => PlanInput.parse(data))
-  .handler(async ({ data, context }) => {
-    const { callGateway } = await import("./ai-gateway.server");
-
-    const entries = Object.entries(data.topics).filter(([, v]) => v && v.trim().length > 0);
-    const results: Record<string, GeneratedPost> = {};
-
-    for (const [day, topic] of entries) {
-      const { content: raw, model } = await callGateway({
-        messages: [
-          {
-            role: "system",
-            content: "You are an expert LinkedIn content writer. Always respond with strict JSON.",
-          },
-          {
-            role: "user",
-            content: buildPrompt({
-              topic,
-              tone: (data.tone as never) ?? "professional",
-              length: "medium",
-              audience: "general",
-            }),
-          },
-        ],
-        responseFormat: "json_object",
-        temperature: 0.85,
-      });
-      const parsed = parseGenerated(raw);
-      results[day] = parsed;
-      await context.supabase.from("ai_generations").insert({
-        user_id: context.userId,
-        topic,
-        tone: data.tone ?? "professional",
-        length: "medium",
-        audience: "general",
-        generated_content: parsed.content,
-        hashtags: parsed.hashtags,
-        model,
-      });
-    }
-
-    return results;
   });

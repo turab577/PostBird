@@ -122,6 +122,63 @@ export type Database = {
         }
         Relationships: []
       }
+      post_loops: {
+        Row: {
+          active: boolean
+          audience: string
+          created_at: string
+          frequency_count: number
+          frequency_unit: string
+          id: string
+          last_topic: string | null
+          length: string
+          next_run_at: string
+          post_time: string
+          recent_topics: string[]
+          timezone: string
+          tone: string
+          topics: string[]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          active?: boolean
+          audience?: string
+          created_at?: string
+          frequency_count?: number
+          frequency_unit?: string
+          id?: string
+          last_topic?: string | null
+          length?: string
+          next_run_at: string
+          post_time?: string
+          recent_topics?: string[]
+          timezone?: string
+          tone?: string
+          topics?: string[]
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          active?: boolean
+          audience?: string
+          created_at?: string
+          frequency_count?: number
+          frequency_unit?: string
+          id?: string
+          last_topic?: string | null
+          length?: string
+          next_run_at?: string
+          post_time?: string
+          recent_topics?: string[]
+          timezone?: string
+          tone?: string
+          topics?: string[]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null

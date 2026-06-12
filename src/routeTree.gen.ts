@@ -16,7 +16,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
-import { Route as AuthenticatedPlannerRouteImport } from './routes/_authenticated/planner'
+import { Route as AuthenticatedLoopsRouteImport } from './routes/_authenticated/loops'
 import { Route as AuthenticatedDraftsRouteImport } from './routes/_authenticated/drafts'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedCreateRouteImport } from './routes/_authenticated/create'
@@ -60,9 +60,9 @@ const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedPlannerRoute = AuthenticatedPlannerRouteImport.update({
-  id: '/planner',
-  path: '/planner',
+const AuthenticatedLoopsRoute = AuthenticatedLoopsRouteImport.update({
+  id: '/loops',
+  path: '/loops',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedDraftsRoute = AuthenticatedDraftsRouteImport.update({
@@ -118,7 +118,7 @@ export interface FileRoutesByFullPath {
   '/create': typeof AuthenticatedCreateRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/drafts': typeof AuthenticatedDraftsRoute
-  '/planner': typeof AuthenticatedPlannerRoute
+  '/loops': typeof AuthenticatedLoopsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/api/auth/linkedin/callback': typeof ApiAuthLinkedinCallbackRoute
@@ -135,7 +135,7 @@ export interface FileRoutesByTo {
   '/create': typeof AuthenticatedCreateRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/drafts': typeof AuthenticatedDraftsRoute
-  '/planner': typeof AuthenticatedPlannerRoute
+  '/loops': typeof AuthenticatedLoopsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/api/auth/linkedin/callback': typeof ApiAuthLinkedinCallbackRoute
@@ -154,7 +154,7 @@ export interface FileRoutesById {
   '/_authenticated/create': typeof AuthenticatedCreateRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/drafts': typeof AuthenticatedDraftsRoute
-  '/_authenticated/planner': typeof AuthenticatedPlannerRoute
+  '/_authenticated/loops': typeof AuthenticatedLoopsRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/api/auth/linkedin/callback': typeof ApiAuthLinkedinCallbackRoute
@@ -173,7 +173,7 @@ export interface FileRouteTypes {
     | '/create'
     | '/dashboard'
     | '/drafts'
-    | '/planner'
+    | '/loops'
     | '/profile'
     | '/settings'
     | '/api/auth/linkedin/callback'
@@ -190,7 +190,7 @@ export interface FileRouteTypes {
     | '/create'
     | '/dashboard'
     | '/drafts'
-    | '/planner'
+    | '/loops'
     | '/profile'
     | '/settings'
     | '/api/auth/linkedin/callback'
@@ -208,7 +208,7 @@ export interface FileRouteTypes {
     | '/_authenticated/create'
     | '/_authenticated/dashboard'
     | '/_authenticated/drafts'
-    | '/_authenticated/planner'
+    | '/_authenticated/loops'
     | '/_authenticated/profile'
     | '/_authenticated/settings'
     | '/api/auth/linkedin/callback'
@@ -276,11 +276,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProfileRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/planner': {
-      id: '/_authenticated/planner'
-      path: '/planner'
-      fullPath: '/planner'
-      preLoaderRoute: typeof AuthenticatedPlannerRouteImport
+    '/_authenticated/loops': {
+      id: '/_authenticated/loops'
+      path: '/loops'
+      fullPath: '/loops'
+      preLoaderRoute: typeof AuthenticatedLoopsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/drafts': {
@@ -349,7 +349,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedCreateRoute: typeof AuthenticatedCreateRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDraftsRoute: typeof AuthenticatedDraftsRoute
-  AuthenticatedPlannerRoute: typeof AuthenticatedPlannerRoute
+  AuthenticatedLoopsRoute: typeof AuthenticatedLoopsRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
 }
@@ -361,7 +361,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedCreateRoute: AuthenticatedCreateRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDraftsRoute: AuthenticatedDraftsRoute,
-  AuthenticatedPlannerRoute: AuthenticatedPlannerRoute,
+  AuthenticatedLoopsRoute: AuthenticatedLoopsRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
 }
