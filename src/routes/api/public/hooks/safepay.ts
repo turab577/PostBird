@@ -140,17 +140,23 @@ async function handle(request: Request): Promise<Response> {
     .update({ status: "paid", updated_at: now })
     .eq("tracker", tracker ?? "");
 
-  await supabaseAdmin
-    .from("subscriptions")
-    .update({
+  // Upsert (not update): the subscriptions row may be missing for users who
+  // predate handle_new_user; an UPDATE would no-op and never upgrade the plan.
+  const { error: subErr } = await supabaseAdmin.from("subscriptions").upsert(
+    {
+      user_id: userId,
       plan,
       status: "active",
       provider: "safepay",
       provider_tracker: tracker,
       current_period_end: periodEnd(plan),
       updated_at: now,
-    })
-    .eq("user_id", userId);
+    },
+    { onConflict: "user_id" },
+  );
+  if (subErr) {
+    return Response.json({ ok: false, error: subErr.message }, { status: 500 });
+  }
 
   return Response.json({ ok: true, status: "active", plan });
 }

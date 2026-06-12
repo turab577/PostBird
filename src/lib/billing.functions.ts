@@ -80,17 +80,22 @@ export const syncSubscription = createServerFn({ method: "POST" })
       if (s.plan === "pro_yearly") end.setFullYear(end.getFullYear() + 1);
       else end.setMonth(end.getMonth() + 1);
 
-      await supabaseAdmin
-        .from("subscriptions")
-        .update({
+      // Upsert (not update): a subscriptions row may not exist for users who
+      // predate the handle_new_user trigger. An UPDATE would match 0 rows
+      // silently, leaving the plan on "free" while we still report success.
+      const { error } = await supabaseAdmin.from("subscriptions").upsert(
+        {
+          user_id: context.userId,
           plan: s.plan,
           status: "active",
           provider: "safepay",
           provider_tracker: s.tracker,
           current_period_end: end.toISOString(),
           updated_at: now,
-        })
-        .eq("user_id", context.userId);
+        },
+        { onConflict: "user_id" },
+      );
+      if (error) throw new Error(`Failed to upgrade subscription: ${error.message}`);
 
       upgraded = s.plan;
     }
