@@ -4,7 +4,7 @@ import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
-import { createCheckout, checkoutStatus } from "@/lib/billing.functions";
+import { createCheckout, syncSubscription } from "@/lib/billing.functions";
 import { CreditCard, Check, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -61,7 +61,7 @@ function BillingPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const checkoutFn = useServerFn(createCheckout);
-  const statusFn = useServerFn(checkoutStatus);
+  const syncFn = useServerFn(syncSubscription);
 
   const { data: sub } = useQuery({
     queryKey: ["subscription", user.id],
@@ -75,22 +75,27 @@ function BillingPage() {
     },
   });
 
-  // Handle return from Safepay checkout.
+  // Verifies any pending payment directly against Safepay and upgrades. Runs on
+  // load (catches returns even when Safepay doesn't redirect/webhook) and via the
+  // manual "I've paid" button.
+  const syncMut = useMutation({
+    mutationFn: () => syncFn({}),
+    onSuccess: (r) => {
+      if (r.upgraded) toast.success("Payment confirmed — you're on Pro!");
+      qc.invalidateQueries({ queryKey: ["subscription", user.id] });
+    },
+  });
+
+  // On mount: if returning from checkout, or just visiting, reconcile pending
+  // payments. Poll a few times after a success return (Safepay can lag).
   useEffect(() => {
-    if (!status) return;
-    if (status === "cancelled") {
-      toast.error("Checkout cancelled.");
-    } else if (status === "success" && tracker) {
-      statusFn({ data: { tracker } })
-        .then((r) => {
-          if (r.status === "paid") toast.success("Payment confirmed. Plan upgraded!");
-          else toast.message("Payment received — confirming. Your plan updates shortly.");
-          qc.invalidateQueries({ queryKey: ["subscription", user.id] });
-        })
-        .catch(() => {});
-    }
-    // Clear the query params so a refresh doesn't re-toast.
-    navigate({ to: "/billing", replace: true });
+    if (status === "cancelled") toast.error("Checkout cancelled.");
+
+    const runs = status === "success" ? [0, 3000, 8000] : [0];
+    const timers = runs.map((d) => setTimeout(() => syncMut.mutate(), d));
+
+    if (status) navigate({ to: "/billing", replace: true });
+    return () => timers.forEach(clearTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, tracker]);
 
@@ -121,6 +126,21 @@ function BillingPage() {
           <span className="ml-auto text-xs text-text-muted">
             Renews {new Date(sub.current_period_end).toLocaleDateString()}
           </span>
+        )}
+        {currentPlan === "free" && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="ml-auto h-7 text-xs"
+            onClick={() => syncMut.mutate()}
+            disabled={syncMut.isPending}
+          >
+            {syncMut.isPending ? (
+              <Loader2 className="size-3 animate-spin" />
+            ) : (
+              "Already paid? Verify"
+            )}
+          </Button>
         )}
       </div>
 

@@ -90,6 +90,23 @@ export function checkoutUrl(opts: {
   return `${checkoutBase}/pay?${q.toString()}`;
 }
 
+// Fetch an order's current state from Safepay (authoritative — no webhook needed).
+// A completed payment has state "TRACKER_ENDED".
+export async function getOrderState(tracker: string): Promise<string | null> {
+  const { apiBase, secret } = getSafepayConfig();
+  const res = await fetch(`${apiBase}/order/v1/${tracker}`, {
+    headers: { "X-SFPY-MERCHANT-SECRET": secret },
+  });
+  if (!res.ok) return null;
+  const json = (await res.json()) as { data?: { state?: string } };
+  return json?.data?.state ?? null;
+}
+
+export function isPaidState(state: string | null): boolean {
+  if (!state) return false;
+  return /TRACKER_ENDED|PAID|COMPLETED|CAPTURED|SUCCE/i.test(state);
+}
+
 // Get a merchant auth token (passport) used to authorize checkout.
 export async function createPassportToken(): Promise<string> {
   const { apiBase, secret } = getSafepayConfig();

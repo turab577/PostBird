@@ -49,19 +49,61 @@ export const createCheckout = createServerFn({ method: "POST" })
     return { url };
   });
 
-// Called when the user returns from Safepay (?tracker=). Confirms the payment
-// status from our payment_sessions row and reports the current plan. The webhook
-// is the source of truth that flips the row to 'paid' + upgrades the plan; this
-// just surfaces the result to the returning user.
-export const checkoutStatus = createServerFn({ method: "POST" })
+// Authoritative upgrade path (does NOT rely on Safepay webhooks/redirect):
+// checks each pending payment_sessions row's real state at Safepay and, if paid,
+// marks it paid and upgrades the subscription. Safe to call on every billing
+// page load. Uses the admin client because subscriptions are not user-writable.
+export const syncSubscription = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => z.object({ tracker: z.string() }).parse(data))
-  .handler(async ({ data, context }) => {
-    const { data: row } = await context.supabase
+  .handler(async ({ context }) => {
+    const { getOrderState, isPaidState } = await import("@/lib/safepay.server");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const now = new Date().toISOString();
+
+    const { data: pending } = await supabaseAdmin
       .from("payment_sessions")
-      .select("status,plan")
-      .eq("tracker", data.tracker)
+      .select("tracker,plan")
+      .eq("user_id", context.userId)
+      .eq("status", "pending");
+
+    let upgraded: string | null = null;
+    for (const s of pending ?? []) {
+      const state = await getOrderState(s.tracker);
+      if (!isPaidState(state)) continue;
+
+      await supabaseAdmin
+        .from("payment_sessions")
+        .update({ status: "paid", updated_at: now })
+        .eq("tracker", s.tracker);
+
+      const end = new Date();
+      if (s.plan === "pro_yearly") end.setFullYear(end.getFullYear() + 1);
+      else end.setMonth(end.getMonth() + 1);
+
+      await supabaseAdmin
+        .from("subscriptions")
+        .update({
+          plan: s.plan,
+          status: "active",
+          provider: "safepay",
+          provider_tracker: s.tracker,
+          current_period_end: end.toISOString(),
+          updated_at: now,
+        })
+        .eq("user_id", context.userId);
+
+      upgraded = s.plan;
+    }
+
+    const { data: sub } = await supabaseAdmin
+      .from("subscriptions")
+      .select("plan,status,current_period_end")
       .eq("user_id", context.userId)
       .maybeSingle();
-    return { status: row?.status ?? "unknown", plan: row?.plan ?? null };
+
+    return {
+      upgraded,
+      plan: sub?.plan ?? "free",
+      current_period_end: sub?.current_period_end ?? null,
+    };
   });
