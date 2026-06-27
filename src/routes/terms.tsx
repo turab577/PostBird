@@ -64,7 +64,7 @@ function TermsPage() {
           ]}
         />
         <P>
-          Payments are processed by Safepay. Each paid term grants access for its duration (monthly
+          Payments are processed by Lemon Squeezy. Each paid term grants access for its duration (monthly
           or yearly); prices may change with notice. Plan limits (such as the Free plan’s
           3-scheduled-post and 5-AI-generations-per-day caps, and Pro-only Auto Loop) are enforced
           by the Service.

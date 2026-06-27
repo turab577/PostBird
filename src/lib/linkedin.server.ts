@@ -7,6 +7,11 @@
 
 export const LINKEDIN_SCOPE = "openid profile email w_member_social";
 
+// Sentinel "subject" baked into the signed OAuth state when the round-trip is a
+// sign-in (no Supabase user yet) rather than connecting an account to an existing
+// user. The callback branches on this to mint a session instead of binding.
+export const LOGIN_STATE_SUBJECT = "__postbird_login__";
+
 const AUTHORIZE_URL = "https://www.linkedin.com/oauth/v2/authorization";
 const TOKEN_URL = "https://www.linkedin.com/oauth/v2/accessToken";
 const USERINFO_URL = "https://api.linkedin.com/v2/userinfo";

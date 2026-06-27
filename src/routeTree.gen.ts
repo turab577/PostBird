@@ -16,15 +16,15 @@ import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
-import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated/profile'
 import { Route as AuthenticatedLoopsRouteImport } from './routes/_authenticated/loops'
 import { Route as AuthenticatedDraftsRouteImport } from './routes/_authenticated/drafts'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated/dashboard'
 import { Route as AuthenticatedCreateRouteImport } from './routes/_authenticated/create'
 import { Route as AuthenticatedCalendarRouteImport } from './routes/_authenticated/calendar'
 import { Route as AuthenticatedBillingRouteImport } from './routes/_authenticated/billing'
-import { Route as ApiPublicHooksSafepayRouteImport } from './routes/api/public/hooks/safepay'
 import { Route as ApiPublicHooksPublishDueRouteImport } from './routes/api/public/hooks/publish-due'
+import { Route as ApiPublicHooksLemonsqueezyRouteImport } from './routes/api/public/hooks/lemonsqueezy'
+import { Route as ApiAuthLinkedinLoginRouteImport } from './routes/api/auth/linkedin/login'
 import { Route as ApiAuthLinkedinCallbackRouteImport } from './routes/api/auth/linkedin/callback'
 
 const TermsRoute = TermsRouteImport.update({
@@ -61,11 +61,6 @@ const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
-  id: '/profile',
-  path: '/profile',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
 const AuthenticatedLoopsRoute = AuthenticatedLoopsRouteImport.update({
   id: '/loops',
   path: '/loops',
@@ -96,17 +91,23 @@ const AuthenticatedBillingRoute = AuthenticatedBillingRouteImport.update({
   path: '/billing',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const ApiPublicHooksSafepayRoute = ApiPublicHooksSafepayRouteImport.update({
-  id: '/api/public/hooks/safepay',
-  path: '/api/public/hooks/safepay',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ApiPublicHooksPublishDueRoute =
   ApiPublicHooksPublishDueRouteImport.update({
     id: '/api/public/hooks/publish-due',
     path: '/api/public/hooks/publish-due',
     getParentRoute: () => rootRouteImport,
   } as any)
+const ApiPublicHooksLemonsqueezyRoute =
+  ApiPublicHooksLemonsqueezyRouteImport.update({
+    id: '/api/public/hooks/lemonsqueezy',
+    path: '/api/public/hooks/lemonsqueezy',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiAuthLinkedinLoginRoute = ApiAuthLinkedinLoginRouteImport.update({
+  id: '/api/auth/linkedin/login',
+  path: '/api/auth/linkedin/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthLinkedinCallbackRoute = ApiAuthLinkedinCallbackRouteImport.update({
   id: '/api/auth/linkedin/callback',
   path: '/api/auth/linkedin/callback',
@@ -125,11 +126,11 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/drafts': typeof AuthenticatedDraftsRoute
   '/loops': typeof AuthenticatedLoopsRoute
-  '/profile': typeof AuthenticatedProfileRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/api/auth/linkedin/callback': typeof ApiAuthLinkedinCallbackRoute
+  '/api/auth/linkedin/login': typeof ApiAuthLinkedinLoginRoute
+  '/api/public/hooks/lemonsqueezy': typeof ApiPublicHooksLemonsqueezyRoute
   '/api/public/hooks/publish-due': typeof ApiPublicHooksPublishDueRoute
-  '/api/public/hooks/safepay': typeof ApiPublicHooksSafepayRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -143,11 +144,11 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AuthenticatedDashboardRoute
   '/drafts': typeof AuthenticatedDraftsRoute
   '/loops': typeof AuthenticatedLoopsRoute
-  '/profile': typeof AuthenticatedProfileRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/api/auth/linkedin/callback': typeof ApiAuthLinkedinCallbackRoute
+  '/api/auth/linkedin/login': typeof ApiAuthLinkedinLoginRoute
+  '/api/public/hooks/lemonsqueezy': typeof ApiPublicHooksLemonsqueezyRoute
   '/api/public/hooks/publish-due': typeof ApiPublicHooksPublishDueRoute
-  '/api/public/hooks/safepay': typeof ApiPublicHooksSafepayRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -163,11 +164,11 @@ export interface FileRoutesById {
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/drafts': typeof AuthenticatedDraftsRoute
   '/_authenticated/loops': typeof AuthenticatedLoopsRoute
-  '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/api/auth/linkedin/callback': typeof ApiAuthLinkedinCallbackRoute
+  '/api/auth/linkedin/login': typeof ApiAuthLinkedinLoginRoute
+  '/api/public/hooks/lemonsqueezy': typeof ApiPublicHooksLemonsqueezyRoute
   '/api/public/hooks/publish-due': typeof ApiPublicHooksPublishDueRoute
-  '/api/public/hooks/safepay': typeof ApiPublicHooksSafepayRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -183,11 +184,11 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/drafts'
     | '/loops'
-    | '/profile'
     | '/settings'
     | '/api/auth/linkedin/callback'
+    | '/api/auth/linkedin/login'
+    | '/api/public/hooks/lemonsqueezy'
     | '/api/public/hooks/publish-due'
-    | '/api/public/hooks/safepay'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -201,11 +202,11 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/drafts'
     | '/loops'
-    | '/profile'
     | '/settings'
     | '/api/auth/linkedin/callback'
+    | '/api/auth/linkedin/login'
+    | '/api/public/hooks/lemonsqueezy'
     | '/api/public/hooks/publish-due'
-    | '/api/public/hooks/safepay'
   id:
     | '__root__'
     | '/'
@@ -220,11 +221,11 @@ export interface FileRouteTypes {
     | '/_authenticated/dashboard'
     | '/_authenticated/drafts'
     | '/_authenticated/loops'
-    | '/_authenticated/profile'
     | '/_authenticated/settings'
     | '/api/auth/linkedin/callback'
+    | '/api/auth/linkedin/login'
+    | '/api/public/hooks/lemonsqueezy'
     | '/api/public/hooks/publish-due'
-    | '/api/public/hooks/safepay'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -235,8 +236,9 @@ export interface RootRouteChildren {
   ResetPasswordRoute: typeof ResetPasswordRoute
   TermsRoute: typeof TermsRoute
   ApiAuthLinkedinCallbackRoute: typeof ApiAuthLinkedinCallbackRoute
+  ApiAuthLinkedinLoginRoute: typeof ApiAuthLinkedinLoginRoute
+  ApiPublicHooksLemonsqueezyRoute: typeof ApiPublicHooksLemonsqueezyRoute
   ApiPublicHooksPublishDueRoute: typeof ApiPublicHooksPublishDueRoute
-  ApiPublicHooksSafepayRoute: typeof ApiPublicHooksSafepayRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -290,13 +292,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/profile': {
-      id: '/_authenticated/profile'
-      path: '/profile'
-      fullPath: '/profile'
-      preLoaderRoute: typeof AuthenticatedProfileRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/loops': {
       id: '/_authenticated/loops'
       path: '/loops'
@@ -339,18 +334,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBillingRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/api/public/hooks/safepay': {
-      id: '/api/public/hooks/safepay'
-      path: '/api/public/hooks/safepay'
-      fullPath: '/api/public/hooks/safepay'
-      preLoaderRoute: typeof ApiPublicHooksSafepayRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/api/public/hooks/publish-due': {
       id: '/api/public/hooks/publish-due'
       path: '/api/public/hooks/publish-due'
       fullPath: '/api/public/hooks/publish-due'
       preLoaderRoute: typeof ApiPublicHooksPublishDueRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/public/hooks/lemonsqueezy': {
+      id: '/api/public/hooks/lemonsqueezy'
+      path: '/api/public/hooks/lemonsqueezy'
+      fullPath: '/api/public/hooks/lemonsqueezy'
+      preLoaderRoute: typeof ApiPublicHooksLemonsqueezyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/linkedin/login': {
+      id: '/api/auth/linkedin/login'
+      path: '/api/auth/linkedin/login'
+      fullPath: '/api/auth/linkedin/login'
+      preLoaderRoute: typeof ApiAuthLinkedinLoginRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/linkedin/callback': {
@@ -370,7 +372,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDraftsRoute: typeof AuthenticatedDraftsRoute
   AuthenticatedLoopsRoute: typeof AuthenticatedLoopsRoute
-  AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
 }
 
@@ -381,7 +382,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDraftsRoute: AuthenticatedDraftsRoute,
   AuthenticatedLoopsRoute: AuthenticatedLoopsRoute,
-  AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
 }
 
@@ -396,8 +396,9 @@ const rootRouteChildren: RootRouteChildren = {
   ResetPasswordRoute: ResetPasswordRoute,
   TermsRoute: TermsRoute,
   ApiAuthLinkedinCallbackRoute: ApiAuthLinkedinCallbackRoute,
+  ApiAuthLinkedinLoginRoute: ApiAuthLinkedinLoginRoute,
+  ApiPublicHooksLemonsqueezyRoute: ApiPublicHooksLemonsqueezyRoute,
   ApiPublicHooksPublishDueRoute: ApiPublicHooksPublishDueRoute,
-  ApiPublicHooksSafepayRoute: ApiPublicHooksSafepayRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

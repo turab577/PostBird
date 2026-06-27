@@ -5,8 +5,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { createCheckout, syncSubscription } from "@/lib/billing.functions";
-import { CreditCard, Check, Loader2 } from "lucide-react";
+import { CreditCard, Check, Loader2, Sparkles, ShieldCheck, Crown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/page-header";
 import { toast } from "sonner";
 
 const search = z.object({
@@ -75,19 +76,30 @@ function BillingPage() {
     },
   });
 
-  // Verifies any pending payment directly against Safepay and upgrades. Runs on
-  // load (catches returns even when Safepay doesn't redirect/webhook) and via the
-  // manual "I've paid" button.
+  // Reconciles the subscription from our DB (the Lemon Squeezy webhook is the
+  // authoritative upgrade path). `mode` controls user-facing feedback:
+  //  - "silent": background reconcile on load — never toasts (syncSubscription
+  //    reports `upgraded` for ANY paid plan, so an unconditional toast here would
+  //    fire on every visit for Pro users).
+  //  - "return": checkout-return path — confirm only once an upgrade is seen.
+  //  - "verify": manual "Already paid?" click — give feedback either way.
+  type SyncMode = "silent" | "return" | "verify";
   const syncMut = useMutation({
-    mutationFn: () => syncFn({}),
-    onSuccess: (r) => {
-      if (r.upgraded) toast.success("Payment confirmed — you're on Pro!");
+    mutationFn: (_mode: SyncMode) => syncFn({}),
+    onSuccess: (r, mode) => {
       qc.invalidateQueries({ queryKey: ["subscription", user.id] });
+      if (r.upgraded) {
+        if (mode !== "silent")
+          // Stable id so the checkout-return retries / polling don't stack toasts.
+          toast.success("Payment confirmed — you're on Pro!", { id: "pro-confirmed" });
+      } else if (mode === "verify") {
+        toast.info("No active subscription found yet. If you just paid, give it a moment.");
+      }
     },
   });
 
-  // While checkout is open in another tab, poll Safepay (via syncSubscription)
-  // until the plan flips to Pro — no dependency on Safepay redirect/webhook.
+  // While checkout is open in another tab, poll our DB (via syncSubscription)
+  // until the webhook flips the plan to Pro.
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   function stopPolling() {
     if (pollRef.current) {
@@ -105,7 +117,7 @@ function BillingPage() {
         if (r.upgraded || r.plan !== "free") {
           stopPolling();
           qc.invalidateQueries({ queryKey: ["subscription", user.id] });
-          toast.success("Payment confirmed — you're on Pro!");
+          toast.success("Payment confirmed — you're on Pro!", { id: "pro-confirmed" });
         }
       } catch {
         /* keep polling */
@@ -115,13 +127,16 @@ function BillingPage() {
   }
   useEffect(() => stopPolling, []);
 
-  // On mount: reconcile any pending payment (catches returns even without a
-  // redirect). Poll a few extra times right after a success return.
+  // On mount: reconcile the subscription. After a success return, poll a few
+  // extra times to absorb webhook latency.
   useEffect(() => {
     if (status === "cancelled") toast.error("Checkout cancelled.");
 
+    // After a checkout return, announce the upgrade once it lands; otherwise the
+    // load-time reconcile stays silent.
+    const mode: SyncMode = status === "success" ? "return" : "silent";
     const runs = status === "success" ? [0, 3000, 8000] : [0];
-    const timers = runs.map((d) => setTimeout(() => syncMut.mutate(), d));
+    const timers = runs.map((d) => setTimeout(() => syncMut.mutate(mode), d));
 
     if (status) navigate({ to: "/billing", replace: true });
     return () => timers.forEach(clearTimeout);
@@ -142,96 +157,159 @@ function BillingPage() {
   const currentPlan = (sub?.plan ?? "free") as PlanKey;
 
   return (
-    <div className="overflow-y-auto p-4 sm:p-6 md:p-8">
-      <div className="mb-6 sm:mb-8">
-        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Billing</h1>
-        <p className="text-sm text-text-muted sm:text-base">Manage your Postbird plan.</p>
+    <div className="relative overflow-y-auto">
+      {/* Ambient glow — anchors the page in the premium design language. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-[420px] overflow-hidden"
+      >
+        <div className="pb-aurora-a absolute -left-24 -top-32 size-[460px] rounded-full bg-accent-indigo/20 blur-[120px]" />
+        <div className="pb-aurora-b absolute right-0 -top-24 size-[380px] rounded-full bg-accent-emerald/10 blur-[120px]" />
       </div>
 
-      <div className="mb-8 flex items-center gap-2 rounded-2xl border border-accent-indigo/30 bg-surface p-4">
-        <CreditCard className="size-4 text-accent-indigo" />
-        <span className="text-xs font-bold uppercase tracking-wider text-accent-indigo">
-          Current plan:
-        </span>
-        <span className="text-sm font-semibold capitalize">{currentPlan.replace("_", " ")}</span>
-        {sub?.current_period_end && currentPlan !== "free" && (
-          <span className="ml-auto text-xs text-text-muted">
-            Renews {new Date(sub.current_period_end).toLocaleDateString()}
+      <div className="relative p-4 sm:p-6 md:p-8">
+        <PageHeader
+          eyebrow="Billing"
+          icon={CreditCard}
+          title="Plans & subscription"
+          subtitle="Manage your Postbird plan."
+        />
+
+        {/* Current plan banner */}
+        <div className="mb-8 flex flex-wrap items-center gap-3 rounded-2xl border border-accent-indigo/30 bg-gradient-to-br from-accent-indigo/15 via-surface to-surface p-4 sm:p-5">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent-indigo/15 text-accent-indigo ring-1 ring-inset ring-accent-indigo/25">
+            <CreditCard className="size-4" />
           </span>
-        )}
-        {currentPlan === "free" && (
-          <Button
-            size="sm"
-            variant="ghost"
-            className="ml-auto h-7 text-xs"
-            onClick={() => syncMut.mutate()}
-            disabled={syncMut.isPending}
-          >
-            {syncMut.isPending ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              "Already paid? Verify"
-            )}
-          </Button>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {PLANS.map((plan) => {
-          const isCurrent = plan.key === currentPlan;
-          const isPro = plan.key !== "free";
-          return (
-            <div
-              key={plan.key}
-              className={
-                "flex flex-col rounded-2xl border bg-surface p-6 " +
-                (isCurrent ? "border-accent-indigo" : "border-border-subtle")
-              }
+          <div className="min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-accent-indigo">
+              Current plan
+            </p>
+            <p className="text-sm font-semibold capitalize">{currentPlan.replace("_", " ")}</p>
+          </div>
+          {sub?.current_period_end && currentPlan !== "free" && (
+            <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-white/[0.02] px-2.5 py-1 text-[11px] font-medium text-text-muted">
+              Renews {new Date(sub.current_period_end).toLocaleDateString()}
+            </span>
+          )}
+          {currentPlan === "free" && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="ml-auto h-7 text-xs"
+              onClick={() => syncMut.mutate("verify")}
+              disabled={syncMut.isPending}
             >
-              <h2 className="text-lg font-bold">{plan.name}</h2>
-              <div className="mt-2 flex items-baseline gap-1">
-                <span className="text-3xl font-bold">{plan.price ?? "—"}</span>
-                <span className="text-sm text-text-muted">/ {plan.period}</span>
-              </div>
-              <ul className="mt-4 flex-1 space-y-2 text-sm text-text-muted">
-                {plan.features.map((f) => (
-                  <li key={f} className="flex gap-2">
-                    <Check className="size-4 shrink-0 text-emerald-400" /> {f}
-                  </li>
-                ))}
-              </ul>
-
-              {isCurrent ? (
-                <Button className="mt-6 w-full" variant="outline" disabled>
-                  Current plan
-                </Button>
-              ) : isPro ? (
-                <Button
-                  className="mt-6 w-full"
-                  onClick={() => upgradeMut.mutate(plan.key as "pro_monthly" | "pro_yearly")}
-                  disabled={upgradeMut.isPending || !plan.price}
-                >
-                  {upgradeMut.isPending ? (
-                    <Loader2 className="size-4 animate-spin" />
-                  ) : plan.price ? (
-                    `Upgrade to ${plan.name}`
-                  ) : (
-                    "Price not set"
-                  )}
-                </Button>
+              {syncMut.isPending ? (
+                <Loader2 className="size-3 animate-spin" />
               ) : (
-                <Button className="mt-6 w-full" variant="outline" disabled>
-                  Free
-                </Button>
+                "Already paid? Verify"
               )}
-            </div>
-          );
-        })}
-      </div>
+            </Button>
+          )}
+        </div>
 
-      <p className="mt-6 text-center text-xs text-text-muted">
-        Payments secured by Safepay. Cards and local payment methods supported.
-      </p>
+        <div className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-3">
+          {PLANS.map((plan) => {
+            const isCurrent = plan.key === currentPlan;
+            const isPro = plan.key !== "free";
+            const isPopular = plan.key === "pro_monthly";
+            return (
+              <div
+                key={plan.key}
+                className={
+                  isPopular
+                    ? "group relative flex flex-col overflow-hidden rounded-3xl border border-accent-indigo/40 bg-gradient-to-br from-accent-indigo/15 via-surface to-surface p-6 ring-1 ring-inset ring-accent-indigo/10 md:-translate-y-1 md:shadow-xl md:shadow-accent-indigo/20"
+                    : "group relative flex flex-col overflow-hidden rounded-2xl border bg-surface p-6 " +
+                      (isCurrent ? "border-accent-indigo/60" : "border-border-subtle")
+                }
+              >
+                {isPopular ? (
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-accent-indigo/25 blur-3xl transition-opacity duration-500 group-hover:opacity-80"
+                  />
+                ) : (
+                  <div className="pb-border-glow" />
+                )}
+
+                <div className="relative flex flex-1 flex-col">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      {isPopular && (
+                        <span className="flex size-9 items-center justify-center rounded-xl bg-accent-indigo/20 text-accent-indigo ring-1 ring-inset ring-accent-indigo/30">
+                          <Crown className="size-4" />
+                        </span>
+                      )}
+                      <h2 className="text-lg font-bold">{plan.name}</h2>
+                    </div>
+                    {isPopular && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-indigo/30 bg-accent-indigo/[0.08] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-accent-indigo">
+                        <Sparkles className="size-3" /> Most popular
+                      </span>
+                    )}
+                    {!isPopular && isCurrent && (
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-emerald/30 bg-accent-emerald/[0.08] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-accent-emerald">
+                        Current
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-4 flex items-baseline gap-1.5">
+                    <span className="text-4xl font-bold tabular-nums tracking-tight">
+                      {plan.price ?? "—"}
+                    </span>
+                    <span className="text-sm text-text-muted">/ {plan.period}</span>
+                  </div>
+
+                  <ul className="mt-5 flex-1 space-y-3 text-sm">
+                    {plan.features.map((f) => (
+                      <li key={f} className="flex items-start gap-2.5">
+                        <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md bg-accent-emerald/10 text-accent-emerald ring-1 ring-inset ring-accent-emerald/20">
+                          <Check className="size-3" />
+                        </span>
+                        <span className="text-foreground/90">{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {isCurrent ? (
+                    <Button className="mt-6 w-full" variant="outline" disabled>
+                      Current plan
+                    </Button>
+                  ) : isPro ? (
+                    <Button
+                      className={
+                        "mt-6 w-full" +
+                        (isPopular ? " pb-shimmer shadow-lg shadow-accent-indigo/30" : "")
+                      }
+                      variant={isPopular ? "default" : "outline"}
+                      onClick={() => upgradeMut.mutate(plan.key as "pro_monthly" | "pro_yearly")}
+                      disabled={upgradeMut.isPending || !plan.price}
+                    >
+                      {upgradeMut.isPending ? (
+                        <Loader2 className="size-4 animate-spin" />
+                      ) : plan.price ? (
+                        `Upgrade to ${plan.name}`
+                      ) : (
+                        "Price not set"
+                      )}
+                    </Button>
+                  ) : (
+                    <Button className="mt-6 w-full" variant="outline" disabled>
+                      Free
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-text-muted">
+          <ShieldCheck className="size-3.5 text-accent-emerald" />
+          Payments secured by Lemon Squeezy. Cards and local payment methods supported.
+        </p>
+      </div>
     </div>
   );
 }

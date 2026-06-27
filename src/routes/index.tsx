@@ -1,8 +1,18 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
-import { Sparkles, CalendarClock, BarChart3, Zap, Check } from "lucide-react";
+import {
+  Sparkles,
+  CalendarClock,
+  BarChart3,
+  Zap,
+  Check,
+  PlayCircle,
+  ArrowRight,
+  PenLine,
+  Send,
+} from "lucide-react";
 
 function useIsAuthed() {
   const [authed, setAuthed] = useState<boolean | null>(null);
@@ -12,6 +22,46 @@ function useIsAuthed() {
     return () => sub.subscription.unsubscribe();
   }, []);
   return authed;
+}
+
+/** Fades + slides its children in when scrolled into view. */
+function Reveal({
+  children,
+  className,
+  delay = 0,
+}: {
+  children: ReactNode;
+  className?: string;
+  delay?: number;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          setShown(true);
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.15, rootMargin: "0px 0px -10% 0px" },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div
+      ref={ref}
+      className={`pb-reveal ${shown ? "pb-reveal-in" : ""} ${className ?? ""}`}
+      style={delay ? { transitionDelay: `${delay}ms` } : undefined}
+    >
+      {children}
+    </div>
+  );
 }
 
 export const Route = createFileRoute("/")({
@@ -39,8 +89,11 @@ function Landing() {
     <div className="min-h-screen bg-canvas text-foreground">
       <Header />
       <Hero />
+      <TrustStrip />
       <Features />
+      <HowItWorks />
       <Pricing />
+      <CtaBand />
       <Footer />
     </div>
   );
@@ -54,10 +107,13 @@ function Header() {
           <img src="/logo.png" alt="Postbird" className="h-8 w-auto" />
         </Link>
         <nav className="hidden items-center gap-8 text-sm text-muted-foreground md:flex">
-          <a href="#features" className="hover:text-foreground">
+          <a href="#features" className="transition-colors hover:text-foreground">
             Features
           </a>
-          <a href="#pricing" className="hover:text-foreground">
+          <a href="#how" className="transition-colors hover:text-foreground">
+            How it works
+          </a>
+          <a href="#pricing" className="transition-colors hover:text-foreground">
             Pricing
           </a>
         </nav>
@@ -83,7 +139,7 @@ function HeaderAuth() {
       <Button asChild variant="ghost" size="sm">
         <Link to="/auth">Sign in</Link>
       </Button>
-      <Button asChild size="sm">
+      <Button asChild size="sm" className="shadow-lg shadow-accent-indigo/30">
         <Link to="/auth" search={{ mode: "signup" }}>
           Start free
         </Link>
@@ -95,39 +151,157 @@ function HeaderAuth() {
 function Hero() {
   return (
     <section className="relative overflow-hidden">
+      {/* dotted grid texture */}
+      <div aria-hidden className="pb-grid pointer-events-none absolute inset-0 -z-10" />
+      {/* drifting aurora glows */}
       <div
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-0 -z-0 size-[700px] -translate-x-1/2 rounded-full bg-accent-indigo/20 blur-[150px]"
+        className="pb-aurora-a pointer-events-none absolute -left-40 top-0 -z-0 size-[600px] rounded-full bg-accent-indigo/20 blur-[150px]"
       />
-      <div className="relative mx-auto max-w-4xl px-6 pb-24 pt-24 text-center">
-        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-surface/60 px-3 py-1 text-xs text-muted-foreground">
-          <Sparkles className="size-3 text-accent-indigo" />
-          AI-powered content for LinkedIn
+      <div
+        aria-hidden
+        className="pb-aurora-b pointer-events-none absolute -right-32 top-40 -z-0 size-[520px] rounded-full bg-accent-emerald/10 blur-[150px]"
+      />
+      <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-6 pb-24 pt-20 lg:grid-cols-2 lg:gap-8 lg:pt-28">
+        {/* left: copy */}
+        <div className="text-center lg:text-left">
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-surface/60 px-3 py-1 text-xs text-muted-foreground backdrop-blur">
+            <Sparkles className="size-3 text-accent-indigo" />
+            AI-powered content for LinkedIn
+          </div>
+          <h1 className="text-balance text-5xl font-bold leading-[1.05] tracking-tight md:text-6xl">
+            Schedule. Automate.
+            <br />
+            <span className="bg-gradient-to-r from-accent-indigo via-accent-indigo to-accent-emerald bg-clip-text text-transparent">
+              Grow on LinkedIn.
+            </span>
+          </h1>
+          <p className="mx-auto mt-6 max-w-xl text-pretty text-base text-muted-foreground md:text-lg lg:mx-0">
+            Postbird is the operating system for your LinkedIn presence. Give us a topic, get a
+            polished post. Set it once, ship it every weekday.
+          </p>
+          <div className="mt-10 flex flex-wrap justify-center gap-3 lg:justify-start">
+            <Button asChild size="lg" className="pb-shimmer shadow-lg shadow-accent-indigo/30">
+              <Link to="/auth" search={{ mode: "signup" }}>
+                Start posting smarter
+                <ArrowRight className="size-4" />
+              </Link>
+            </Button>
+            <Button asChild size="lg" variant="outline">
+              <a href="#how">
+                <PlayCircle className="size-4" />
+                See how it works
+              </a>
+            </Button>
+          </div>
+          <p className="mt-4 text-xs text-muted-foreground">
+            Free plan available · No credit card required
+          </p>
         </div>
-        <h1 className="text-balance text-5xl font-bold tracking-tight md:text-6xl">
-          Schedule. Automate.
-          <br />
-          <span className="bg-gradient-to-r from-accent-indigo to-accent-emerald bg-clip-text text-transparent">
-            Grow on LinkedIn.
+
+        {/* right: product mockup */}
+        <div className="relative lg:pl-6">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute left-1/2 top-1/2 -z-0 size-[520px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent-indigo/25 blur-[150px]"
+          />
+          <div className="relative pb-float">
+            <HeroMockup />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const queue = [
+  { day: "Mon", title: "Why most founders post the wrong way", time: "9:00 AM", status: "done" },
+  { day: "Tue", title: "3 lessons from our first 1,000 users", time: "9:00 AM", status: "done" },
+  { day: "Wed", title: "The hiring mistake I keep seeing", time: "9:00 AM", status: "queued" },
+  { day: "Thu", title: "How we cut churn by 40%", time: "9:00 AM", status: "queued" },
+  { day: "Fri", title: "What nobody tells you about scaling", time: "9:00 AM", status: "draft" },
+];
+
+const statusStyles: Record<string, string> = {
+  done: "bg-accent-emerald/15 text-accent-emerald",
+  queued: "bg-accent-indigo/15 text-accent-indigo",
+  draft: "bg-muted text-muted-foreground",
+};
+
+function HeroMockup() {
+  return (
+    <div className="relative mx-auto max-w-md">
+      {/* floating AI badge */}
+      <div className="absolute -left-4 -top-4 z-10 hidden items-center gap-2 rounded-xl border border-border-subtle bg-surface-elevated/90 px-3 py-2 text-xs shadow-2xl backdrop-blur sm:flex">
+        <Sparkles className="size-3.5 text-accent-indigo" />
+        <span className="font-medium">AI drafted your week</span>
+      </div>
+
+      {/* main card */}
+      <div className="rounded-2xl border border-border-subtle bg-surface/80 p-5 shadow-2xl backdrop-blur-xl">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <CalendarClock className="size-4 text-accent-indigo" />
+            This week's queue
+          </div>
+          <span className="rounded-full bg-accent-emerald/15 px-2 py-0.5 text-[10px] font-medium text-accent-emerald">
+            On autopilot
           </span>
-        </h1>
-        <p className="mx-auto mt-6 max-w-xl text-pretty text-base text-muted-foreground md:text-lg">
-          Postbird is the operating system for your LinkedIn presence. Give us a topic, get a
-          polished post. Set it once, ship it every weekday.
-        </p>
-        <div className="mt-10 flex flex-wrap justify-center gap-3">
-          <Button asChild size="lg" className="shadow-lg shadow-accent-indigo/30">
-            <Link to="/auth" search={{ mode: "signup" }}>
-              Start posting smarter
-            </Link>
-          </Button>
-          <Button asChild size="lg" variant="outline">
-            <a href="#features">See how it works</a>
-          </Button>
         </div>
-        <p className="mt-4 text-xs text-muted-foreground">
-          Free plan available · No credit card required
+
+        <div className="space-y-2.5">
+          {queue.map((item) => (
+            <div
+              key={item.day}
+              className="flex items-center gap-3 rounded-xl border border-border-subtle bg-canvas/50 p-3"
+            >
+              <div className="flex size-9 shrink-0 flex-col items-center justify-center rounded-lg bg-surface-elevated text-[10px] font-semibold uppercase text-muted-foreground">
+                {item.day}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-medium">{item.title}</p>
+                <p className="text-[10px] text-muted-foreground">{item.time}</p>
+              </div>
+              <span
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium capitalize ${statusStyles[item.status]}`}
+              >
+                {item.status}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* floating publish badge */}
+      <div className="absolute -bottom-4 -right-3 z-10 hidden items-center gap-2 rounded-xl border border-border-subtle bg-surface-elevated/90 px-3 py-2 text-xs shadow-2xl backdrop-blur sm:flex">
+        <Send className="size-3.5 text-accent-emerald" />
+        <span className="font-medium">Published at 9:00 AM</span>
+      </div>
+    </div>
+  );
+}
+
+const audiences = ["Founders", "Recruiters", "Marketers", "Agencies", "Creators", "Sales teams"];
+
+function TrustStrip() {
+  return (
+    <section className="border-y border-border-subtle bg-surface/30 py-10">
+      <div className="mx-auto max-w-6xl px-6">
+        <p className="text-center text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+          Built for serious people building a presence on LinkedIn
         </p>
+      </div>
+      <div className="pb-marquee-mask mt-6 overflow-hidden">
+        <div className="pb-marquee-track flex w-max gap-3 pr-3">
+          {[...audiences, ...audiences, ...audiences, ...audiences].map((a, i) => (
+            <span
+              key={`${a}-${i}`}
+              className="shrink-0 rounded-full border border-border-subtle bg-surface px-4 py-1.5 text-sm font-medium text-muted-foreground"
+            >
+              {a}
+            </span>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -158,28 +332,82 @@ const features = [
 
 function Features() {
   return (
-    <section id="features" className="border-t border-border-subtle bg-surface/30 py-24">
+    <section id="features" className="py-24">
       <div className="mx-auto max-w-6xl px-6">
-        <div className="mb-12 max-w-xl">
+        <Reveal className="mb-12 text-center">
           <p className="text-xs font-semibold uppercase tracking-widest text-accent-indigo">
             Why Postbird
           </p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">
+          <h2 className="mx-auto mt-2 max-w-2xl text-3xl font-bold tracking-tight md:text-4xl">
             Stop staring at a blank LinkedIn composer
           </h2>
-        </div>
-        <div className="grid gap-6 md:grid-cols-2">
-          {features.map((f) => (
-            <div
-              key={f.title}
-              className="rounded-2xl border border-border-subtle bg-surface p-6 transition-colors hover:border-accent-indigo/40"
-            >
-              <div className="mb-4 inline-flex size-10 items-center justify-center rounded-lg bg-accent-indigo/10 text-accent-indigo">
-                <f.icon className="size-5" />
+        </Reveal>
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+          {features.map((f, i) => (
+            <Reveal key={f.title} delay={i * 100}>
+              <div className="pb-border-glow group relative h-full overflow-hidden rounded-2xl border border-border-subtle bg-surface p-6 transition-all duration-300 hover:-translate-y-1 hover:bg-surface-elevated">
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute -right-10 -top-10 size-32 rounded-full bg-accent-indigo/10 opacity-0 blur-2xl transition-opacity group-hover:opacity-100"
+                />
+                <div className="relative mb-4 inline-flex size-11 items-center justify-center rounded-xl bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20 transition-transform duration-300 group-hover:scale-110">
+                  <f.icon className="size-5" />
+                </div>
+                <h3 className="relative text-lg font-semibold">{f.title}</h3>
+                <p className="relative mt-2 text-sm text-muted-foreground">{f.body}</p>
               </div>
-              <h3 className="text-lg font-semibold">{f.title}</h3>
-              <p className="mt-2 text-sm text-muted-foreground">{f.body}</p>
-            </div>
+            </Reveal>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const steps = [
+  {
+    icon: PenLine,
+    title: "Give us your topics",
+    body: "Add what you want to talk about for the week. One line each is plenty — Postbird does the heavy lifting.",
+  },
+  {
+    icon: Sparkles,
+    title: "AI writes & you approve",
+    body: "Get polished posts with hooks and hashtags. Tweak the tone, pick a variation, lock it in.",
+  },
+  {
+    icon: Send,
+    title: "Publish on autopilot",
+    body: "Your queue ships at the exact time you set — every weekday, even while you're offline.",
+  },
+];
+
+function HowItWorks() {
+  return (
+    <section id="how" className="border-t border-border-subtle bg-surface/30 py-24">
+      <div className="mx-auto max-w-6xl px-6">
+        <Reveal className="mb-12 text-center">
+          <p className="text-xs font-semibold uppercase tracking-widest text-accent-indigo">
+            How it works
+          </p>
+          <h2 className="mx-auto mt-2 max-w-2xl text-3xl font-bold tracking-tight md:text-4xl">
+            A week of content in three steps
+          </h2>
+        </Reveal>
+        <div className="grid gap-6 md:grid-cols-3">
+          {steps.map((s, i) => (
+            <Reveal key={s.title} delay={i * 120}>
+              <div className="relative h-full rounded-2xl border border-border-subtle bg-surface p-6">
+                <span className="absolute right-6 top-6 text-5xl font-bold text-border-subtle/60">
+                  {i + 1}
+                </span>
+                <div className="mb-4 inline-flex size-11 items-center justify-center rounded-xl bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20">
+                  <s.icon className="size-5" />
+                </div>
+                <h3 className="text-lg font-semibold">{s.title}</h3>
+                <p className="mt-2 text-sm text-muted-foreground">{s.body}</p>
+              </div>
+            </Reveal>
           ))}
         </div>
       </div>
@@ -225,24 +453,24 @@ const plans = [
 
 function Pricing() {
   return (
-    <section id="pricing" className="border-t border-border-subtle py-24">
+    <section id="pricing" className="py-24">
       <div className="mx-auto max-w-6xl px-6">
-        <div className="mb-12 max-w-xl">
+        <Reveal className="mb-12 text-center">
           <p className="text-xs font-semibold uppercase tracking-widest text-accent-indigo">
             Pricing
           </p>
-          <h2 className="mt-2 text-3xl font-bold tracking-tight md:text-4xl">
+          <h2 className="mx-auto mt-2 max-w-2xl text-3xl font-bold tracking-tight md:text-4xl">
             Simple plans that grow with you
           </h2>
-        </div>
+        </Reveal>
         <div className="grid gap-6 md:grid-cols-3">
-          {plans.map((plan) => (
+          {plans.map((plan, i) => (
+            <Reveal key={plan.name} delay={i * 100} className="h-full">
             <div
-              key={plan.name}
-              className={`relative rounded-2xl border p-6 ${
+              className={`pb-border-glow group relative flex h-full flex-col rounded-2xl border p-6 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl ${
                 plan.highlight
-                  ? "border-accent-indigo bg-surface shadow-lg shadow-accent-indigo/20"
-                  : "border-border-subtle bg-surface"
+                  ? "border-accent-indigo bg-surface shadow-lg shadow-accent-indigo/20 hover:shadow-accent-indigo/30"
+                  : "border-border-subtle bg-surface hover:border-accent-indigo/50"
               }`}
             >
               {plan.highlight && (
@@ -257,7 +485,7 @@ function Pricing() {
                 <span className="text-4xl font-bold tracking-tight">{plan.price}</span>
                 <span className="text-sm text-muted-foreground">{plan.cadence}</span>
               </div>
-              <ul className="mt-6 space-y-2.5">
+              <ul className="mt-6 flex-1 space-y-2.5">
                 {plan.features.map((f) => (
                   <li key={f} className="flex items-start gap-2 text-sm">
                     <Check className="mt-0.5 size-4 shrink-0 text-accent-emerald" />
@@ -267,7 +495,7 @@ function Pricing() {
               </ul>
               <Button
                 asChild
-                className="mt-6 w-full"
+                className={`mt-8 w-full ${plan.highlight ? "pb-shimmer" : ""}`}
                 variant={plan.highlight ? "default" : "outline"}
               >
                 <Link to="/auth" search={{ mode: "signup" }}>
@@ -275,9 +503,43 @@ function Pricing() {
                 </Link>
               </Button>
             </div>
+            </Reveal>
           ))}
         </div>
       </div>
+    </section>
+  );
+}
+
+function CtaBand() {
+  return (
+    <section className="px-6 pb-24">
+      <Reveal className="relative mx-auto block max-w-5xl overflow-hidden rounded-3xl border border-border-subtle bg-surface px-8 py-16 text-center">
+        <div aria-hidden className="pb-grid pointer-events-none absolute inset-0" />
+        <div
+          aria-hidden
+          className="pb-aurora-a pointer-events-none absolute left-1/2 top-0 size-[500px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent-indigo/20 blur-[120px]"
+        />
+        <div
+          aria-hidden
+          className="pb-aurora-b pointer-events-none absolute bottom-0 right-0 size-[360px] translate-x-1/3 translate-y-1/3 rounded-full bg-accent-emerald/15 blur-[120px]"
+        />
+        <h2 className="relative text-balance text-3xl font-bold tracking-tight md:text-4xl">
+          Your LinkedIn presence, on autopilot
+        </h2>
+        <p className="relative mx-auto mt-4 max-w-xl text-pretty text-muted-foreground">
+          Plan a week of content in minutes and let Postbird ship it for you. Start free — no credit
+          card required.
+        </p>
+        <div className="relative mt-8 flex justify-center">
+          <Button asChild size="lg" className="pb-shimmer shadow-lg shadow-accent-indigo/30">
+            <Link to="/auth" search={{ mode: "signup" }}>
+              Start posting smarter
+              <ArrowRight className="size-4" />
+            </Link>
+          </Button>
+        </div>
+      </Reveal>
     </section>
   );
 }

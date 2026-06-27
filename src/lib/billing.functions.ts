@@ -6,99 +6,35 @@ const CheckoutInput = z.object({
   plan: z.enum(["pro_monthly", "pro_yearly"]),
 });
 
-// Creates a Safepay checkout session for the chosen plan and returns the hosted
-// checkout URL for the client to redirect to. A pending payment_sessions row is
-// recorded so the webhook can map the payment back to this user + plan.
+// Creates a Lemon Squeezy hosted checkout for the chosen plan and returns its
+// URL. Our user_id + plan ride along in the checkout's custom data so the
+// webhook can map the resulting subscription back to this user.
 export const createCheckout = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => CheckoutInput.parse(data))
   .handler(async ({ data, context }) => {
-    const { initOrder, createPassportToken, checkoutUrl, planAmount, getSafepayConfig } =
-      await import("@/lib/safepay.server");
-
-    const amount = planAmount(data.plan);
-    if (!amount) throw new Error("Plan price is not configured. Set the price env vars.");
-
-    // One-time card checkout (no customer Safepay login). tbt authorizes it.
-    const tracker = await initOrder(amount);
-    const tbt = await createPassportToken();
-
-    // Record a pending session keyed by the tracker (RLS: user owns the row).
-    await context.supabase.from("payment_sessions").upsert(
-      {
-        tracker,
-        user_id: context.userId,
-        plan: data.plan,
-        amount,
-        currency: "USD",
-        status: "pending",
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "tracker" },
+    const { createCheckout: createLemonCheckout, getLemonConfig } = await import(
+      "@/lib/lemonsqueezy.server"
     );
 
-    const { siteUrl } = getSafepayConfig();
-    const url = checkoutUrl({
-      tracker,
-      tbt,
-      orderId: `${context.userId}~${data.plan}`,
-      redirectUrl: `${siteUrl}/billing?status=success&tracker=${tracker}`,
-      cancelUrl: `${siteUrl}/billing?status=cancelled`,
+    const { siteUrl } = getLemonConfig();
+    const url = await createLemonCheckout({
+      plan: data.plan,
+      userId: context.userId,
+      redirectUrl: `${siteUrl}/billing?status=success`,
     });
 
     return { url };
   });
 
-// Authoritative upgrade path (does NOT rely on Safepay webhooks/redirect):
-// checks each pending payment_sessions row's real state at Safepay and, if paid,
-// marks it paid and upgrades the subscription. Safe to call on every billing
-// page load. Uses the admin client because subscriptions are not user-writable.
+// Reads the current subscription from our DB. Lemon Squeezy webhooks are the
+// authoritative upgrade path; this just lets the billing page reconcile after a
+// checkout return / poll while the webhook lands. `upgraded` is non-null whenever
+// the user is on a paid plan, so the page can show the confirmation toast.
 export const syncSubscription = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { getOrderState, isPaidState } = await import("@/lib/safepay.server");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const now = new Date().toISOString();
-
-    const { data: pending } = await supabaseAdmin
-      .from("payment_sessions")
-      .select("tracker,plan")
-      .eq("user_id", context.userId)
-      .eq("status", "pending");
-
-    let upgraded: string | null = null;
-    for (const s of pending ?? []) {
-      const state = await getOrderState(s.tracker);
-      if (!isPaidState(state)) continue;
-
-      await supabaseAdmin
-        .from("payment_sessions")
-        .update({ status: "paid", updated_at: now })
-        .eq("tracker", s.tracker);
-
-      const end = new Date();
-      if (s.plan === "pro_yearly") end.setFullYear(end.getFullYear() + 1);
-      else end.setMonth(end.getMonth() + 1);
-
-      // Upsert (not update): a subscriptions row may not exist for users who
-      // predate the handle_new_user trigger. An UPDATE would match 0 rows
-      // silently, leaving the plan on "free" while we still report success.
-      const { error } = await supabaseAdmin.from("subscriptions").upsert(
-        {
-          user_id: context.userId,
-          plan: s.plan,
-          status: "active",
-          provider: "safepay",
-          provider_tracker: s.tracker,
-          current_period_end: end.toISOString(),
-          updated_at: now,
-        },
-        { onConflict: "user_id" },
-      );
-      if (error) throw new Error(`Failed to upgrade subscription: ${error.message}`);
-
-      upgraded = s.plan;
-    }
 
     const { data: sub } = await supabaseAdmin
       .from("subscriptions")
@@ -106,9 +42,10 @@ export const syncSubscription = createServerFn({ method: "POST" })
       .eq("user_id", context.userId)
       .maybeSingle();
 
+    const plan = sub?.plan ?? "free";
     return {
-      upgraded,
-      plan: sub?.plan ?? "free",
+      upgraded: plan !== "free" ? plan : null,
+      plan,
       current_period_end: sub?.current_period_end ?? null,
     };
   });

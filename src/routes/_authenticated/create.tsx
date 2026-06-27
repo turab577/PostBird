@@ -20,7 +20,21 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { Sparkles, PenLine, Send, CalendarClock, FileEdit, Loader2, X, Plus } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
+import {
+  Sparkles,
+  PenLine,
+  Send,
+  CalendarClock,
+  FileEdit,
+  Loader2,
+  X,
+  Plus,
+  Image as ImageIcon,
+  Hash,
+  Eye,
+  Wand2,
+} from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/create")({
@@ -345,41 +359,65 @@ function CreatePage() {
   })();
 
   return (
-    <div className="overflow-y-auto p-4 sm:p-6 md:p-8">
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold tracking-tight">
-          {editingId ? "Edit draft" : "Create post"}
-        </h1>
-        <p className="text-text-muted">
-          Write or generate, add media, then post now or schedule it.
-        </p>
+    <div className="relative overflow-y-auto">
+      {/* Ambient glow — anchors the page in the premium design language. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 top-0 h-[420px] overflow-hidden"
+      >
+        <div className="pb-aurora-a absolute -left-24 -top-32 size-[460px] rounded-full bg-accent-indigo/20 blur-[120px]" />
+        <div className="pb-aurora-b absolute right-0 -top-24 size-[380px] rounded-full bg-accent-emerald/10 blur-[120px]" />
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
-        {/* ---------- composer column ---------- */}
-        <div className="space-y-5">
-          {/* assist toggle */}
-          <Segmented
-            value={assist}
-            onChange={(v) => setAssist(v as typeof assist)}
-            options={[
-              { value: "write", label: "Write myself", icon: PenLine },
-              { value: "ai", label: "AI generate", icon: Sparkles },
-            ]}
-          />
+      <div className="relative p-4 sm:p-6 md:p-8">
+        <PageHeader
+          eyebrow={editingId ? "Edit Draft" : "Compose"}
+          icon={PenLine}
+          title={editingId ? "Edit draft" : "Create post"}
+          subtitle="Write or generate, add media, then post now or schedule it."
+        />
 
-          {assist === "ai" && (
-            <Card>
-              <div className="space-y-2">
-                <Label>What should this post be about?</Label>
-                <Textarea
-                  value={topic}
-                  onChange={(e) => setTopic(e.target.value)}
-                  placeholder="How AI is reshaping B2B sales workflows…"
-                  className="min-h-[80px] bg-black/30"
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,460px)]">
+          {/* ---------- composer column ---------- */}
+          <div className="space-y-5">
+            {/* assist toggle */}
+            <Segmented
+              value={assist}
+              onChange={(v) => setAssist(v as typeof assist)}
+              options={[
+                { value: "write", label: "Write myself", icon: PenLine },
+                { value: "ai", label: "AI generate", icon: Sparkles },
+              ]}
+            />
+
+            {assist === "ai" && (
+              <div className="group relative overflow-hidden rounded-2xl border border-accent-indigo/30 bg-gradient-to-br from-accent-indigo/15 via-surface to-surface p-5 sm:p-6">
+                <div
+                  aria-hidden
+                  className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-accent-indigo/25 blur-3xl transition-opacity duration-500 group-hover:opacity-80"
                 />
-              </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="relative space-y-4">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex size-10 items-center justify-center rounded-xl bg-accent-indigo/20 text-accent-indigo ring-1 ring-inset ring-accent-indigo/30">
+                      <Wand2 className="size-5" />
+                    </span>
+                    <div>
+                      <h2 className="text-sm font-semibold leading-none">AI generation</h2>
+                      <p className="mt-1 text-[11px] text-text-muted">
+                        Describe a topic and we&apos;ll draft a polished post.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>What should this post be about?</Label>
+                    <Textarea
+                      value={topic}
+                      onChange={(e) => setTopic(e.target.value)}
+                      placeholder="How AI is reshaping B2B sales workflows…"
+                      className="min-h-[80px] bg-black/30"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 <Field label="Tone">
                   <Select value={tone} onValueChange={(v) => setTone(v as Tone)}>
                     <SelectTrigger>
@@ -420,26 +458,29 @@ function CreatePage() {
                     </SelectContent>
                   </Select>
                 </Field>
+                  </div>
+                  <Button
+                    onClick={() => generateMut.mutate()}
+                    disabled={topic.trim().length < 2 || generateMut.isPending}
+                    className="w-full"
+                  >
+                    {generateMut.isPending ? (
+                      <Loader2 className="size-4 animate-spin" />
+                    ) : (
+                      <Sparkles className="size-4" />
+                    )}
+                    {generateMut.isPending ? "Generating…" : content ? "Regenerate" : "Generate post"}
+                  </Button>
+                </div>
               </div>
-              <Button
-                onClick={() => generateMut.mutate()}
-                disabled={topic.trim().length < 2 || generateMut.isPending}
-                className="w-full"
-              >
-                {generateMut.isPending ? (
-                  <Loader2 className="size-4 animate-spin" />
-                ) : (
-                  <Sparkles className="size-4" />
-                )}
-                {generateMut.isPending ? "Generating…" : content ? "Regenerate" : "Generate post"}
-              </Button>
-            </Card>
-          )}
+            )}
 
-          {/* content editor */}
-          <Card>
-            <div className="flex items-center justify-between">
-              <Label>Post content</Label>
+            {/* content editor */}
+            <Card icon={PenLine} title="Post content">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-widest text-text-muted">
+                  Body
+                </span>
               <span
                 className={cn(
                   "text-xs",
@@ -457,6 +498,9 @@ function CreatePage() {
               maxLength={3000}
             />
             <div className="space-y-2">
+              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-text-muted">
+                <Hash className="size-3.5 text-accent-indigo" /> Hashtags
+              </span>
               {hashtags.length > 0 && (
                 <div className="flex flex-wrap gap-2">
                   {hashtags.map((h) => (
@@ -506,10 +550,11 @@ function CreatePage() {
           </Card>
 
           {/* media */}
-          <Card>
-            <Label>
-              Media <span className="font-normal text-text-muted">· optional</span>
-            </Label>
+          <Card
+            icon={ImageIcon}
+            title="Media"
+            badge={<span className="text-[11px] font-normal text-text-muted">optional</span>}
+          >
             <MediaUploader
               userId={user.id}
               value={media}
@@ -519,8 +564,7 @@ function CreatePage() {
           </Card>
 
           {/* schedule */}
-          <Card>
-            <Label>When to post</Label>
+          <Card icon={CalendarClock} title="When to post">
             <Segmented
               value={schedMode}
               onChange={(v) => setSchedMode(v as SchedMode)}
@@ -571,48 +615,83 @@ function CreatePage() {
             )}
           </Card>
 
-          <Button
-            size="lg"
-            className="w-full"
-            disabled={!canSubmit}
-            onClick={() => submitMut.mutate()}
-          >
-            {submitMut.isPending ? (
-              <Loader2 className="size-4 animate-spin" />
-            ) : (
-              <cta.icon className="size-4" />
-            )}
-            {submitMut.isPending ? "Working…" : cta.label}
-          </Button>
-        </div>
+            <Button
+              size="lg"
+              className="pb-shimmer w-full shadow-lg shadow-accent-indigo/30"
+              disabled={!canSubmit}
+              onClick={() => submitMut.mutate()}
+            >
+              {submitMut.isPending ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <cta.icon className="size-4" />
+              )}
+              {submitMut.isPending ? "Working…" : cta.label}
+            </Button>
+          </div>
 
-        {/* ---------- live preview column ---------- */}
-        <div className="lg:sticky lg:top-6 lg:self-start">
-          <p className="mb-3 text-xs font-medium uppercase tracking-wide text-text-muted">
-            Live preview
-          </p>
-          <LinkedInPreview
-            name={authorName}
-            avatarUrl={authorAvatar}
-            headline={profile?.headline}
-            content={
-              autoWrite && schedMode === "schedule" && !content.trim()
-                ? `✨ AI will write about: ${topic || "your topic"}`
-                : content
-            }
-            hashtags={hashtags}
-            media={media}
-          />
+          {/* ---------- live preview column ---------- */}
+          <div className="lg:sticky lg:top-6 lg:self-start">
+            <div className="mb-3 flex items-center gap-2">
+              <span className="flex size-7 items-center justify-center rounded-lg bg-accent-emerald/10 text-accent-emerald ring-1 ring-inset ring-accent-emerald/20">
+                <Eye className="size-3.5" />
+              </span>
+              <p className="text-[11px] font-bold uppercase tracking-widest text-text-muted">
+                Live preview
+              </p>
+            </div>
+            <div className="group relative overflow-hidden rounded-2xl border border-border-subtle bg-surface p-1">
+              <div className="pb-border-glow" />
+              <div className="relative">
+                <LinkedInPreview
+                  name={authorName}
+                  avatarUrl={authorAvatar}
+                  headline={profile?.headline}
+                  content={
+                    autoWrite && schedMode === "schedule" && !content.trim()
+                      ? `✨ AI will write about: ${topic || "your topic"}`
+                      : content
+                  }
+                  hashtags={hashtags}
+                  media={media}
+                />
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>
   );
 }
 
-function Card({ children }: { children: React.ReactNode }) {
+function Card({
+  children,
+  icon: Icon,
+  title,
+  badge,
+}: {
+  children: React.ReactNode;
+  icon?: React.ComponentType<{ className?: string }>;
+  title?: string;
+  badge?: React.ReactNode;
+}) {
   return (
-    <div className="space-y-3 rounded-2xl border border-border-subtle bg-surface p-5">
-      {children}
+    <div className="group relative overflow-hidden rounded-2xl border border-border-subtle bg-surface p-5">
+      <div className="pb-border-glow" />
+      <div className="relative space-y-3">
+        {title && (
+          <div className="flex items-center gap-2.5">
+            {Icon && (
+              <span className="flex size-8 items-center justify-center rounded-lg bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20">
+                <Icon className="size-4" />
+              </span>
+            )}
+            <h2 className="text-sm font-semibold leading-none">{title}</h2>
+            {badge}
+          </div>
+        )}
+        {children}
+      </div>
     </div>
   );
 }

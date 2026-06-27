@@ -10,8 +10,9 @@ import {
   Settings,
   LogOut,
   Linkedin,
-  UserCircle,
   Menu,
+  Sparkles,
+  ChevronRight,
 } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,16 +29,30 @@ import {
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 
-const nav = [
-  { to: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
-  { to: "/calendar", icon: Calendar, label: "Calendar" },
-  { to: "/create", icon: PenSquare, label: "Create Post" },
-  { to: "/drafts", icon: FileText, label: "Drafts" },
-  { to: "/loops", icon: Repeat, label: "Auto Loop" },
-  { to: "/billing", icon: CreditCard, label: "Billing" },
-  { to: "/profile", icon: UserCircle, label: "Profile" },
-  { to: "/settings", icon: Settings, label: "Settings" },
+type NavItem = { to: string; icon: typeof LayoutDashboard; label: string };
+type NavGroup = { heading: string; items: NavItem[] };
+
+const navGroups: readonly NavGroup[] = [
+  {
+    heading: "Workspace",
+    items: [
+      { to: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
+      { to: "/calendar", icon: Calendar, label: "Calendar" },
+      { to: "/create", icon: PenSquare, label: "Create Post" },
+      { to: "/drafts", icon: FileText, label: "Drafts" },
+      { to: "/loops", icon: Repeat, label: "Auto Loop" },
+    ],
+  },
+  {
+    heading: "Account",
+    items: [
+      { to: "/billing", icon: CreditCard, label: "Billing" },
+      { to: "/settings", icon: Settings, label: "Settings" },
+    ],
+  },
 ] as const;
+
+const nav = navGroups.flatMap((g) => g.items);
 
 // Bottom-nav shows the 4 most-used destinations; the rest live behind "More".
 const PRIMARY_PATHS: readonly string[] = ["/dashboard", "/calendar", "/create", "/loops"];
@@ -123,6 +138,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     navigate({ to: "/auth", replace: true });
   }
 
+  const isPro = subscription?.plan === "pro_yearly" || subscription?.plan === "pro_monthly";
   const planLabel =
     subscription?.plan === "pro_yearly"
       ? "Pro Yearly"
@@ -131,87 +147,146 @@ export function AppShell({ children }: { children: ReactNode }) {
         : "Free Plan";
 
   return (
-    <div className="flex min-h-screen bg-canvas text-foreground">
+    <div className="relative flex min-h-screen bg-canvas text-foreground">
+      {/* Ambient canvas texture — gives the whole app depth without touching any page. */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 z-0">
+        <div className="absolute -left-40 top-0 size-[600px] rounded-full bg-accent-indigo/[0.07] blur-[140px]" />
+        <div className="absolute -right-40 top-1/3 size-[520px] rounded-full bg-accent-emerald/[0.04] blur-[150px]" />
+      </div>
+
       {/* Sidebar */}
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-hidden border-r border-border-subtle md:flex">
-        <div className="flex shrink-0 items-center gap-3 p-6">
-          <img src="/logo.png" alt="Postbird" className="h-14 w-auto" />
+      <aside className="sticky top-0 z-20 hidden h-screen w-64 shrink-0 flex-col overflow-hidden border-r border-border-subtle bg-surface/40 backdrop-blur-xl md:flex">
+        <div className="flex shrink-0 items-center gap-3 px-6 py-5">
+          <img src="/logo.png" alt="Postbird" className="h-12 w-auto" />
         </div>
 
-        <nav className="flex-1 space-y-1 overflow-y-auto px-4">
-          {nav.map((item) => {
-            const active = pathname === item.to || pathname.startsWith(item.to + "/");
-            return (
-              <Link
-                key={item.to}
-                to={item.to}
-                className={
-                  "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors " +
-                  (active
-                    ? "bg-white/5 text-foreground"
-                    : "text-text-muted hover:bg-white/5 hover:text-foreground")
-                }
-              >
-                <item.icon className="size-4" />
-                {item.label}
-              </Link>
-            );
-          })}
+        <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-2">
+          {navGroups.map((group) => (
+            <div key={group.heading}>
+              <p className="mb-1.5 px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-text-muted/70">
+                {group.heading}
+              </p>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const active = isActive(pathname, item.to);
+                  return (
+                    <Link
+                      key={item.to}
+                      to={item.to}
+                      className={
+                        "group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-all " +
+                        (active
+                          ? "bg-gradient-to-r from-accent-indigo/20 to-accent-indigo/[0.04] text-foreground shadow-sm"
+                          : "text-text-muted hover:bg-white/[0.04] hover:text-foreground")
+                      }
+                    >
+                      {active && (
+                        <span className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-accent-indigo shadow-[0_0_12px_var(--color-accent-indigo)]" />
+                      )}
+                      <item.icon
+                        className={
+                          "size-[18px] shrink-0 transition-colors " +
+                          (active ? "text-accent-indigo" : "text-text-muted group-hover:text-foreground")
+                        }
+                      />
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
-        <div className="shrink-0 border-t border-border-subtle p-4">
-          <div className="rounded-xl border border-accent-indigo/20 bg-accent-indigo/10 p-4">
-            <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-accent-indigo">
-              {planLabel}
-            </p>
-            <p className="text-xs text-text-muted">Manage in Billing</p>
-          </div>
+        <div className="shrink-0 p-3">
+          {isPro ? (
+            <div className="relative overflow-hidden rounded-2xl border border-accent-indigo/30 bg-gradient-to-br from-accent-indigo/20 via-surface to-surface p-4">
+              <div className="pointer-events-none absolute -right-6 -top-6 size-24 rounded-full bg-accent-indigo/20 blur-2xl" />
+              <div className="relative flex items-center gap-2">
+                <Sparkles className="size-4 text-accent-indigo" />
+                <p className="text-sm font-bold">{planLabel}</p>
+              </div>
+              <p className="relative mt-1 text-xs text-text-muted">All features unlocked.</p>
+            </div>
+          ) : (
+            <Link
+              to="/billing"
+              className="group relative block overflow-hidden rounded-2xl border border-accent-indigo/30 bg-gradient-to-br from-accent-indigo/20 via-surface to-surface p-4 transition-colors hover:border-accent-indigo/50"
+            >
+              <div className="pointer-events-none absolute -right-6 -top-6 size-24 rounded-full bg-accent-indigo/25 blur-2xl transition-opacity group-hover:opacity-80" />
+              <div className="relative flex items-center gap-2">
+                <span className="flex size-7 items-center justify-center rounded-lg bg-accent-indigo/20 text-accent-indigo ring-1 ring-inset ring-accent-indigo/30">
+                  <Sparkles className="size-4" />
+                </span>
+                <p className="text-sm font-bold">Upgrade to Pro</p>
+              </div>
+              <p className="relative mt-2 text-xs leading-relaxed text-text-muted">
+                Unlimited posts, Auto Loop &amp; AI.
+              </p>
+              <span className="relative mt-3 inline-flex items-center gap-1 text-xs font-semibold text-accent-indigo">
+                View plans <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+              </span>
+            </Link>
+          )}
         </div>
       </aside>
 
       {/* Main */}
-      <main className="flex flex-1 flex-col">
-        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-2 border-b border-border-subtle bg-surface/50 px-4 backdrop-blur-sm md:px-8 [padding-top:env(safe-area-inset-top)]">
+      <main className="relative z-10 flex flex-1 flex-col">
+        <header className="sticky top-0 z-10 flex h-16 items-center justify-between gap-2 border-b border-border-subtle bg-canvas/70 px-4 backdrop-blur-xl md:px-8 [padding-top:env(safe-area-inset-top)]">
           {/* Brand — only on mobile, where the sidebar logo is hidden. */}
           <Link to="/dashboard" className="flex shrink-0 items-center gap-2 md:hidden">
-            <img src="/logo.png" alt="Postbird" className="h-10 w-auto" />
+            <img src="/logo.png" alt="Postbird" className="h-9 w-auto" />
           </Link>
 
-          <div className="hidden min-w-0 items-center gap-2 md:flex">
-            <Linkedin className="size-4 shrink-0 text-accent-indigo" />
+          <div className="hidden min-w-0 items-center md:flex">
             {linkedin ? (
-              <>
-                <div className="size-2 shrink-0 animate-pulse rounded-full bg-emerald-500" />
-                <span className="truncate text-xs font-medium uppercase tracking-widest text-text-muted">
-                  LinkedIn: Connected
+              <span className="inline-flex items-center gap-2 rounded-full border border-emerald-500/20 bg-emerald-500/[0.06] py-1.5 pl-2.5 pr-3">
+                <Linkedin className="size-3.5 shrink-0 text-accent-indigo" />
+                <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-emerald-500" />
+                <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                  LinkedIn Connected
                 </span>
-              </>
+              </span>
             ) : (
-              <>
-                <div className="size-2 shrink-0 rounded-full bg-zinc-600" />
-                <span className="truncate text-xs font-medium uppercase tracking-widest text-text-muted">
-                  LinkedIn: Not connected
+              <span className="inline-flex items-center gap-2 rounded-full border border-border-subtle bg-white/[0.02] py-1.5 pl-2.5 pr-2">
+                <Linkedin className="size-3.5 shrink-0 text-text-muted" />
+                <span className="size-1.5 shrink-0 rounded-full bg-zinc-600" />
+                <span className="truncate text-[11px] font-semibold uppercase tracking-wider text-text-muted">
+                  Not connected
                 </span>
-                <Button asChild size="sm" variant="ghost" className="ml-2 h-7 text-xs">
+                <Button asChild size="sm" variant="ghost" className="h-6 px-2 text-[11px]">
                   <Link to="/settings">Connect</Link>
                 </Button>
-              </>
+              </span>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2 md:gap-4">
-            <Link to="/profile" className="flex items-center gap-4 rounded-lg hover:opacity-90">
+          <div className="flex shrink-0 items-center gap-2 md:gap-3">
+            <Link
+              to="/settings"
+              hash="profile"
+              className="flex items-center gap-3 rounded-full border border-transparent py-1 pl-3 pr-1 transition-colors hover:border-border-subtle hover:bg-white/[0.03]"
+            >
               <div className="hidden text-right sm:block">
-                <p className="text-sm font-medium">{displayName}</p>
-                <p className="text-[10px] uppercase text-text-muted">{planLabel}</p>
+                <p className="text-sm font-medium leading-tight">{displayName}</p>
+                <p className="text-[10px] font-medium uppercase tracking-wider text-text-muted">
+                  {planLabel}
+                </p>
               </div>
-              <Avatar className="outline outline-1 -outline-offset-1 outline-white/10">
+              <Avatar className="size-9 ring-2 ring-white/10 ring-offset-2 ring-offset-canvas">
                 {avatarUrl && <AvatarImage src={avatarUrl} alt={displayName} />}
-                <AvatarFallback className="bg-zinc-800 text-xs font-semibold uppercase text-zinc-300">
+                <AvatarFallback className="bg-gradient-to-br from-accent-indigo/40 to-accent-indigo/10 text-xs font-semibold uppercase text-foreground">
                   {initials}
                 </AvatarFallback>
               </Avatar>
             </Link>
-            <Button variant="ghost" size="icon" onClick={handleSignOut} title="Sign out">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleSignOut}
+              title="Sign out"
+              className="text-text-muted hover:text-foreground"
+            >
               <LogOut className="size-4" />
             </Button>
           </div>
@@ -221,7 +296,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
 
       {/* Mobile bottom navigation — replaces the hidden sidebar on small screens. */}
-      <MobileBottomNav pathname={pathname} planLabel={planLabel} onSignOut={handleSignOut} />
+      <MobileBottomNav pathname={pathname} planLabel={planLabel} isPro={isPro} onSignOut={handleSignOut} />
     </div>
   );
 }
@@ -229,15 +304,17 @@ export function AppShell({ children }: { children: ReactNode }) {
 function MobileBottomNav({
   pathname,
   planLabel,
+  isPro,
   onSignOut,
 }: {
   pathname: string;
   planLabel: string;
+  isPro: boolean;
   onSignOut: () => void;
 }) {
   const moreActive = moreNav.some((i) => isActive(pathname, i.to));
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-20 flex border-t border-border-subtle bg-surface/95 px-1 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur-sm md:hidden">
+    <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border-subtle bg-canvas/85 px-1 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur-xl md:hidden">
       {primaryNav.map((item) => {
         const active = isActive(pathname, item.to);
         return (
@@ -279,7 +356,7 @@ function MobileBottomNav({
           </span>
           More
         </SheetTrigger>
-        <SheetContent side="bottom" className="rounded-t-2xl border-border-subtle bg-surface">
+        <SheetContent side="bottom" className="rounded-t-3xl border-border-subtle bg-surface">
           <SheetHeader>
             <SheetTitle>Menu</SheetTitle>
           </SheetHeader>
@@ -291,13 +368,13 @@ function MobileBottomNav({
                   <Link
                     to={item.to}
                     className={
-                      "flex items-center gap-3 rounded-md px-3 py-3 text-sm font-medium transition-colors " +
+                      "flex items-center gap-3 rounded-xl border px-3 py-3 text-sm font-medium transition-colors " +
                       (active
-                        ? "bg-white/5 text-foreground"
-                        : "text-text-muted hover:bg-white/5 hover:text-foreground")
+                        ? "border-accent-indigo/30 bg-accent-indigo/10 text-foreground"
+                        : "border-border-subtle bg-white/[0.02] text-text-muted hover:bg-white/5 hover:text-foreground")
                     }
                   >
-                    <item.icon className="size-4" />
+                    <item.icon className={"size-4 " + (active ? "text-accent-indigo" : "")} />
                     {item.label}
                   </Link>
                 </SheetClose>
@@ -305,11 +382,14 @@ function MobileBottomNav({
             })}
           </div>
           <div className="px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-2">
-            <div className="mb-3 rounded-xl border border-accent-indigo/20 bg-accent-indigo/10 p-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-accent-indigo">
-                {planLabel}
-              </p>
-              <p className="text-xs text-text-muted">Manage in Billing</p>
+            <div className="mb-3 flex items-center gap-2 rounded-xl border border-accent-indigo/20 bg-accent-indigo/10 p-3">
+              <Sparkles className="size-4 text-accent-indigo" />
+              <div>
+                <p className="text-xs font-semibold text-foreground">{planLabel}</p>
+                <p className="text-[11px] text-text-muted">
+                  {isPro ? "All features unlocked" : "Tap to manage in Billing"}
+                </p>
+              </div>
             </div>
             <SheetClose asChild>
               <Button variant="ghost" className="w-full justify-start gap-3" onClick={onSignOut}>

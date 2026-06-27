@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { callGateway } from "@/lib/ai-gateway.server";
-import { computeNextRun, pickTopics, type FrequencyUnit } from "@/lib/loop-schedule";
+import { computeNextRun, pickTopics, spreadBurst, type FrequencyUnit } from "@/lib/loop-schedule";
 
 type LoopRow = {
   id: string;
@@ -95,10 +95,11 @@ function guardAndRun(request: Request): Promise<Response> {
   return runPublishDue();
 }
 
-// Materialize due "loop posts" into scheduled posts (scheduled_at = now) so the
-// publish pass below generates + publishes them in the same run. BURST: emits
-// `frequency_count` distinct-topic posts per due loop, then advances next_run_at
-// by one full period.
+// Materialize due "loop posts" into scheduled posts so the publish pass below
+// generates + publishes them. Emits `frequency_count` distinct-topic posts per
+// due loop, then advances next_run_at by one full period. Weekly/monthly loops
+// spread the posts across the period (see spreadBurst) so only the first lands
+// now and the rest are scheduled on later days; daily loops fire all at once.
 async function runDueLoops(
   supabaseAdmin: Awaited<typeof import("@/integrations/supabase/client.server")>["supabaseAdmin"],
   now: Date,
@@ -158,13 +159,21 @@ async function runDueLoops(
         loop.recent_topics ?? [],
       );
 
+      // Spread the burst across the period for weekly/monthly loops so the posts
+      // don't all land on the same day/time. Daily loops stay at `now`.
+      const slots = spreadBurst({
+        from: now,
+        count: picks.length,
+        unit: loop.frequency_unit as FrequencyUnit,
+      });
+
       await supabaseAdmin.from("posts").insert(
-        picks.map((pick) => ({
+        picks.map((pick, i) => ({
           user_id: loop.user_id,
           platform: "linkedin" as const,
           content: "",
           status: "scheduled" as const,
-          scheduled_at: now.toISOString(),
+          scheduled_at: (slots[i] ?? now).toISOString(),
           ai_generated: true,
           auto_topic: pick,
           auto_tone: loop.tone,

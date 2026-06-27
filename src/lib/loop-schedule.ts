@@ -97,6 +97,25 @@ export function computeFirstRun(opts: {
   return new Date(next);
 }
 
+// Spread `count` posts across the period so weekly/monthly loops don't dump
+// every post at the same instant. Posts are placed on evenly-strided days
+// starting at `from` (first post fires now), keeping roughly the same wall-clock
+// time of day. Daily loops keep the burst (all at `from`) — a day is too short
+// to spread meaningfully. The last slot stays inside the period so it never
+// collides with the next burst (which is one full period after `from`).
+export function spreadBurst(opts: { from: Date; count: number; unit: FrequencyUnit }): Date[] {
+  const n = Math.max(1, Math.floor(opts.count));
+  if (opts.unit === "day" || n === 1) {
+    return Array.from({ length: n }, () => new Date(opts.from));
+  }
+  const periodDays = opts.unit === "week" ? 7 : 30;
+  const stride = periodDays / n; // days between consecutive posts
+  return Array.from(
+    { length: n },
+    (_, i) => new Date(opts.from.getTime() + Math.round(i * stride) * DAY_MS),
+  );
+}
+
 // Advance the next burst one period past `from`, keeping it anchored to the
 // original time. Catches up if the worker was down for several periods.
 export function computeNextRun(opts: { current: Date; unit: FrequencyUnit; from: Date }): Date {
