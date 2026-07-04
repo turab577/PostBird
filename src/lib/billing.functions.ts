@@ -1,33 +1,53 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { z } from "zod";
 
-const CheckoutInput = z.object({
-  plan: z.enum(["pro_monthly", "pro_yearly"]),
-});
-
-// Creates a Lemon Squeezy hosted checkout for the chosen plan and returns its
-// URL. Our user_id + plan ride along in the checkout's custom data so the
-// webhook can map the resulting subscription back to this user.
-export const createCheckout = createServerFn({ method: "POST" })
+// Refund flow: for a user on an active paid plan, attempt a money-back refund of
+// their latest transaction, cancel the Paddle subscription so it stops renewing,
+// then immediately downgrade the local subscription to Free. The downgrade always
+// happens even if the provider calls fail (they're best-effort), so the user is
+// reliably "shifted toward the free plan" as soon as they click.
+export const requestRefund = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => CheckoutInput.parse(data))
-  .handler(async ({ data, context }) => {
-    const { createCheckout: createLemonCheckout, getLemonConfig } = await import(
-      "@/lib/lemonsqueezy.server"
-    );
+  .handler(async ({ context }) => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { siteUrl } = getLemonConfig();
-    const url = await createLemonCheckout({
-      plan: data.plan,
-      userId: context.userId,
-      redirectUrl: `${siteUrl}/billing?status=success`,
-    });
+    const { data: sub } = await supabaseAdmin
+      .from("subscriptions")
+      .select("plan,status,provider,provider_tracker")
+      .eq("user_id", context.userId)
+      .maybeSingle();
 
-    return { url };
+    const plan = sub?.plan ?? "free";
+    if (plan === "free") {
+      throw new Error("You don't have an active paid plan to refund.");
+    }
+
+    // Best-effort provider actions — never block the downgrade on their outcome.
+    let refunded = false;
+    if (sub?.provider === "paddle" && sub.provider_tracker) {
+      const { cancelSubscription, refundLatestTransaction } = await import("@/lib/paddle.server");
+      try {
+        refunded = await refundLatestTransaction(sub.provider_tracker);
+      } catch (err) {
+        console.error("Refund attempt failed:", err);
+      }
+      try {
+        await cancelSubscription(sub.provider_tracker);
+      } catch (err) {
+        console.error("Subscription cancel failed:", err);
+      }
+    }
+
+    const { error } = await supabaseAdmin
+      .from("subscriptions")
+      .update({ plan: "free", status: "canceled", updated_at: new Date().toISOString() })
+      .eq("user_id", context.userId);
+    if (error) throw new Error(error.message);
+
+    return { ok: true as const, refunded };
   });
 
-// Reads the current subscription from our DB. Lemon Squeezy webhooks are the
+// Reads the current subscription from our DB. Paddle webhooks are the
 // authoritative upgrade path; this just lets the billing page reconcile after a
 // checkout return / poll while the webhook lands. `upgraded` is non-null whenever
 // the user is on a paid plan, so the page can show the confirmation toast.

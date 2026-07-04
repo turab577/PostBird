@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as RefundRouteImport } from './routes/refund'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
@@ -23,7 +24,7 @@ import { Route as AuthenticatedCreateRouteImport } from './routes/_authenticated
 import { Route as AuthenticatedCalendarRouteImport } from './routes/_authenticated/calendar'
 import { Route as AuthenticatedBillingRouteImport } from './routes/_authenticated/billing'
 import { Route as ApiPublicHooksPublishDueRouteImport } from './routes/api/public/hooks/publish-due'
-import { Route as ApiPublicHooksLemonsqueezyRouteImport } from './routes/api/public/hooks/lemonsqueezy'
+import { Route as ApiPublicHooksPaddleRouteImport } from './routes/api/public/hooks/paddle'
 import { Route as ApiAuthLinkedinLoginRouteImport } from './routes/api/auth/linkedin/login'
 import { Route as ApiAuthLinkedinCallbackRouteImport } from './routes/api/auth/linkedin/callback'
 
@@ -35,6 +36,11 @@ const TermsRoute = TermsRouteImport.update({
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RefundRoute = RefundRouteImport.update({
+  id: '/refund',
+  path: '/refund',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -97,12 +103,11 @@ const ApiPublicHooksPublishDueRoute =
     path: '/api/public/hooks/publish-due',
     getParentRoute: () => rootRouteImport,
   } as any)
-const ApiPublicHooksLemonsqueezyRoute =
-  ApiPublicHooksLemonsqueezyRouteImport.update({
-    id: '/api/public/hooks/lemonsqueezy',
-    path: '/api/public/hooks/lemonsqueezy',
-    getParentRoute: () => rootRouteImport,
-  } as any)
+const ApiPublicHooksPaddleRoute = ApiPublicHooksPaddleRouteImport.update({
+  id: '/api/public/hooks/paddle',
+  path: '/api/public/hooks/paddle',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthLinkedinLoginRoute = ApiAuthLinkedinLoginRouteImport.update({
   id: '/api/auth/linkedin/login',
   path: '/api/auth/linkedin/login',
@@ -118,6 +123,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/privacy': typeof PrivacyRoute
+  '/refund': typeof RefundRoute
   '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
   '/billing': typeof AuthenticatedBillingRoute
@@ -129,13 +135,14 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/api/auth/linkedin/callback': typeof ApiAuthLinkedinCallbackRoute
   '/api/auth/linkedin/login': typeof ApiAuthLinkedinLoginRoute
-  '/api/public/hooks/lemonsqueezy': typeof ApiPublicHooksLemonsqueezyRoute
+  '/api/public/hooks/paddle': typeof ApiPublicHooksPaddleRoute
   '/api/public/hooks/publish-due': typeof ApiPublicHooksPublishDueRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/privacy': typeof PrivacyRoute
+  '/refund': typeof RefundRoute
   '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
   '/billing': typeof AuthenticatedBillingRoute
@@ -147,7 +154,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/api/auth/linkedin/callback': typeof ApiAuthLinkedinCallbackRoute
   '/api/auth/linkedin/login': typeof ApiAuthLinkedinLoginRoute
-  '/api/public/hooks/lemonsqueezy': typeof ApiPublicHooksLemonsqueezyRoute
+  '/api/public/hooks/paddle': typeof ApiPublicHooksPaddleRoute
   '/api/public/hooks/publish-due': typeof ApiPublicHooksPublishDueRoute
 }
 export interface FileRoutesById {
@@ -156,6 +163,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/privacy': typeof PrivacyRoute
+  '/refund': typeof RefundRoute
   '/reset-password': typeof ResetPasswordRoute
   '/terms': typeof TermsRoute
   '/_authenticated/billing': typeof AuthenticatedBillingRoute
@@ -167,7 +175,7 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/api/auth/linkedin/callback': typeof ApiAuthLinkedinCallbackRoute
   '/api/auth/linkedin/login': typeof ApiAuthLinkedinLoginRoute
-  '/api/public/hooks/lemonsqueezy': typeof ApiPublicHooksLemonsqueezyRoute
+  '/api/public/hooks/paddle': typeof ApiPublicHooksPaddleRoute
   '/api/public/hooks/publish-due': typeof ApiPublicHooksPublishDueRoute
 }
 export interface FileRouteTypes {
@@ -176,6 +184,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/privacy'
+    | '/refund'
     | '/reset-password'
     | '/terms'
     | '/billing'
@@ -187,13 +196,14 @@ export interface FileRouteTypes {
     | '/settings'
     | '/api/auth/linkedin/callback'
     | '/api/auth/linkedin/login'
-    | '/api/public/hooks/lemonsqueezy'
+    | '/api/public/hooks/paddle'
     | '/api/public/hooks/publish-due'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/auth'
     | '/privacy'
+    | '/refund'
     | '/reset-password'
     | '/terms'
     | '/billing'
@@ -205,7 +215,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/api/auth/linkedin/callback'
     | '/api/auth/linkedin/login'
-    | '/api/public/hooks/lemonsqueezy'
+    | '/api/public/hooks/paddle'
     | '/api/public/hooks/publish-due'
   id:
     | '__root__'
@@ -213,6 +223,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/privacy'
+    | '/refund'
     | '/reset-password'
     | '/terms'
     | '/_authenticated/billing'
@@ -224,7 +235,7 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/api/auth/linkedin/callback'
     | '/api/auth/linkedin/login'
-    | '/api/public/hooks/lemonsqueezy'
+    | '/api/public/hooks/paddle'
     | '/api/public/hooks/publish-due'
   fileRoutesById: FileRoutesById
 }
@@ -233,11 +244,12 @@ export interface RootRouteChildren {
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   PrivacyRoute: typeof PrivacyRoute
+  RefundRoute: typeof RefundRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   TermsRoute: typeof TermsRoute
   ApiAuthLinkedinCallbackRoute: typeof ApiAuthLinkedinCallbackRoute
   ApiAuthLinkedinLoginRoute: typeof ApiAuthLinkedinLoginRoute
-  ApiPublicHooksLemonsqueezyRoute: typeof ApiPublicHooksLemonsqueezyRoute
+  ApiPublicHooksPaddleRoute: typeof ApiPublicHooksPaddleRoute
   ApiPublicHooksPublishDueRoute: typeof ApiPublicHooksPublishDueRoute
 }
 
@@ -255,6 +267,13 @@ declare module '@tanstack/react-router' {
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/refund': {
+      id: '/refund'
+      path: '/refund'
+      fullPath: '/refund'
+      preLoaderRoute: typeof RefundRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -341,11 +360,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicHooksPublishDueRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/api/public/hooks/lemonsqueezy': {
-      id: '/api/public/hooks/lemonsqueezy'
-      path: '/api/public/hooks/lemonsqueezy'
-      fullPath: '/api/public/hooks/lemonsqueezy'
-      preLoaderRoute: typeof ApiPublicHooksLemonsqueezyRouteImport
+    '/api/public/hooks/paddle': {
+      id: '/api/public/hooks/paddle'
+      path: '/api/public/hooks/paddle'
+      fullPath: '/api/public/hooks/paddle'
+      preLoaderRoute: typeof ApiPublicHooksPaddleRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/auth/linkedin/login': {
@@ -393,11 +412,12 @@ const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   PrivacyRoute: PrivacyRoute,
+  RefundRoute: RefundRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   TermsRoute: TermsRoute,
   ApiAuthLinkedinCallbackRoute: ApiAuthLinkedinCallbackRoute,
   ApiAuthLinkedinLoginRoute: ApiAuthLinkedinLoginRoute,
-  ApiPublicHooksLemonsqueezyRoute: ApiPublicHooksLemonsqueezyRoute,
+  ApiPublicHooksPaddleRoute: ApiPublicHooksPaddleRoute,
   ApiPublicHooksPublishDueRoute: ApiPublicHooksPublishDueRoute,
 }
 export const routeTree = rootRouteImport

@@ -11,6 +11,7 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
+import { SITE_URL, organizationJsonLd, softwareApplicationJsonLd } from "../lib/seo";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -78,39 +79,32 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: "PostPilot — Schedule. Automate. Grow." },
+      { title: "Postbird — AI LinkedIn Post Scheduler" },
       {
         name: "description",
         content:
-          "PostPilot is the AI-powered LinkedIn scheduling platform for founders, recruiters, and marketers. Plan a week of content in minutes.",
+          "Postbird is the AI-powered LinkedIn scheduling platform for founders, recruiters, and marketers. Plan a week of content in minutes and publish on autopilot.",
       },
-      { name: "author", content: "PostPilot" },
-      { property: "og:title", content: "PostPilot — Schedule. Automate. Grow." },
+      { name: "author", content: "Postbird" },
+      { name: "application-name", content: "Postbird" },
+      { property: "og:site_name", content: "Postbird" },
+      { property: "og:title", content: "Postbird — AI LinkedIn Post Scheduler" },
       {
         property: "og:description",
         content:
           "AI-powered LinkedIn scheduling and automation for professionals who want to publish consistently.",
       },
       { property: "og:type", content: "website" },
+      { property: "og:url", content: SITE_URL },
+      { property: "og:image", content: `${SITE_URL}/logo.png` },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:title", content: "PostPilot — Schedule. Automate. Grow." },
-      {
-        name: "description",
-        content:
-          "PostPilot AI is an AI-powered SaaS platform for scheduling and automating LinkedIn posts.",
-      },
-      {
-        property: "og:description",
-        content:
-          "PostPilot AI is an AI-powered SaaS platform for scheduling and automating LinkedIn posts.",
-      },
+      { name: "twitter:title", content: "Postbird — AI LinkedIn Post Scheduler" },
       {
         name: "twitter:description",
         content:
-          "PostPilot AI is an AI-powered SaaS platform for scheduling and automating LinkedIn posts.",
+          "AI-powered LinkedIn scheduling and automation for professionals who want to publish consistently.",
       },
-      { property: "og:image", content: "https://post-bird-lemon.vercel.app/logo.png" },
-      { name: "twitter:image", content: "https://post-bird-lemon.vercel.app/logo.png" },
+      { name: "twitter:image", content: `${SITE_URL}/logo.png` },
     ],
     links: [
       { rel: "icon", type: "image/png", href: "/half-logo.png" },
@@ -140,6 +134,14 @@ function RootShell({ children }: { children: ReactNode }) {
     <html lang="en">
       <head>
         <HeadContent />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(softwareApplicationJsonLd) }}
+        />
       </head>
       <body>
         {children}

@@ -1,13 +1,33 @@
 import { createFileRoute, useRouteContext, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { initializePaddle, type Paddle } from "@paddle/paddle-js";
 import { supabase } from "@/integrations/supabase/client";
-import { createCheckout, syncSubscription } from "@/lib/billing.functions";
-import { CreditCard, Check, Loader2, Sparkles, ShieldCheck, Crown } from "lucide-react";
+import { syncSubscription, requestRefund } from "@/lib/billing.functions";
+import {
+  CreditCard,
+  Check,
+  Loader2,
+  Sparkles,
+  ShieldCheck,
+  Crown,
+  RotateCcw,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 
 const search = z.object({
@@ -23,6 +43,17 @@ export const Route = createFileRoute("/_authenticated/billing")({
 
 const MONTHLY_PRICE = import.meta.env.VITE_PRO_MONTHLY_PRICE as string | undefined;
 const YEARLY_PRICE = import.meta.env.VITE_PRO_YEARLY_PRICE as string | undefined;
+
+// Paddle client-side config. The token is publishable; the price ids identify
+// each plan's price in Paddle. The webhook (server) is the authoritative grant.
+const PADDLE_TOKEN = import.meta.env.VITE_PADDLE_CLIENT_TOKEN as string | undefined;
+const PADDLE_ENV = (import.meta.env.VITE_PADDLE_ENVIRONMENT as string | undefined) === "production"
+  ? "production"
+  : "sandbox";
+const PADDLE_PRICE: Record<"pro_monthly" | "pro_yearly", string | undefined> = {
+  pro_monthly: import.meta.env.VITE_PADDLE_PRICE_MONTHLY as string | undefined,
+  pro_yearly: import.meta.env.VITE_PADDLE_PRICE_YEARLY as string | undefined,
+};
 
 type PlanKey = "free" | "pro_monthly" | "pro_yearly";
 
@@ -61,8 +92,8 @@ function BillingPage() {
   const { status, tracker } = Route.useSearch();
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const checkoutFn = useServerFn(createCheckout);
   const syncFn = useServerFn(syncSubscription);
+  const refundFn = useServerFn(requestRefund);
 
   const { data: sub } = useQuery({
     queryKey: ["subscription", user.id],
@@ -76,7 +107,7 @@ function BillingPage() {
     },
   });
 
-  // Reconciles the subscription from our DB (the Lemon Squeezy webhook is the
+  // Reconciles the subscription from our DB (the Paddle webhook is the
   // authoritative upgrade path). `mode` controls user-facing feedback:
   //  - "silent": background reconcile on load — never toasts (syncSubscription
   //    reports `upgraded` for ANY paid plan, so an unconditional toast here would
@@ -98,7 +129,7 @@ function BillingPage() {
     },
   });
 
-  // While checkout is open in another tab, poll our DB (via syncSubscription)
+  // While the Paddle checkout overlay is open, poll our DB (via syncSubscription)
   // until the webhook flips the plan to Pro.
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   function stopPolling() {
@@ -143,18 +174,74 @@ function BillingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status, tracker]);
 
-  const upgradeMut = useMutation({
-    mutationFn: (plan: "pro_monthly" | "pro_yearly") => checkoutFn({ data: { plan } }),
-    onSuccess: (res) => {
-      // Open the hosted checkout in a new tab; keep this tab and poll for upgrade.
-      window.open(res.url, "_blank", "noopener,noreferrer");
-      startPolling();
-      toast.message("Complete payment in the new tab — this page updates automatically.");
+  // Initialize Paddle.js once. The `checkout.completed` event starts our poll so
+  // the page flips to Pro as soon as the webhook lands.
+  const [paddle, setPaddle] = useState<Paddle>();
+  const [checkoutPlan, setCheckoutPlan] = useState<"pro_monthly" | "pro_yearly" | null>(null);
+  useEffect(() => {
+    if (!PADDLE_TOKEN) return;
+    let alive = true;
+    initializePaddle({
+      environment: PADDLE_ENV,
+      token: PADDLE_TOKEN,
+      eventCallback: (ev) => {
+        if (ev.name === "checkout.completed") {
+          setCheckoutPlan(null);
+          startPolling();
+          toast.success("Payment received — activating Pro…", { id: "pro-confirmed" });
+        } else if (ev.name === "checkout.closed") {
+          setCheckoutPlan(null);
+        }
+      },
+    })
+      .then((p) => {
+        if (alive) setPaddle(p);
+      })
+      .catch((e) => console.error("Paddle failed to initialize:", e));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function openCheckout(plan: "pro_monthly" | "pro_yearly") {
+    const priceId = PADDLE_PRICE[plan];
+    if (!PADDLE_TOKEN || !priceId) {
+      toast.error("Checkout isn't configured yet. Please try again shortly.");
+      return;
+    }
+    if (!paddle) {
+      toast.message("Checkout is still loading — one moment…");
+      return;
+    }
+    setCheckoutPlan(plan);
+    paddle.Checkout.open({
+      items: [{ priceId, quantity: 1 }],
+      customData: { user_id: user.id },
+      settings: {
+        theme: "dark",
+        displayMode: "overlay",
+        successUrl: `${window.location.origin}/billing?status=success`,
+      },
+    });
+  }
+
+  const refundMut = useMutation({
+    mutationFn: () => refundFn({}),
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ["subscription", user.id] });
+      toast.success(
+        r.refunded
+          ? "Refund issued — you're back on the Free plan."
+          : "Your plan has been moved to Free.",
+      );
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
   const currentPlan = (sub?.plan ?? "free") as PlanKey;
+  // Refunds apply only while a paid plan is live.
+  const isActivePaid = currentPlan !== "free" && sub?.status === "active";
 
   return (
     <div className="relative overflow-y-auto">
@@ -187,9 +274,49 @@ function BillingPage() {
             <p className="text-sm font-semibold capitalize">{currentPlan.replace("_", " ")}</p>
           </div>
           {sub?.current_period_end && currentPlan !== "free" && (
-            <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-white/[0.02] px-2.5 py-1 text-[11px] font-medium text-text-muted">
+            <span
+              className={
+                "inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-white/[0.02] px-2.5 py-1 text-[11px] font-medium text-text-muted" +
+                (isActivePaid ? "" : " ml-auto")
+              }
+            >
               Renews {new Date(sub.current_period_end).toLocaleDateString()}
             </span>
+          )}
+          {isActivePaid && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="ml-auto h-7 gap-1.5 text-xs"
+                  disabled={refundMut.isPending}
+                >
+                  {refundMut.isPending ? (
+                    <Loader2 className="size-3 animate-spin" />
+                  ) : (
+                    <RotateCcw className="size-3" />
+                  )}
+                  Request refund
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Request a refund?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    We&apos;ll refund your latest payment and move you to the Free plan right away.
+                    You&apos;ll lose access to Pro features and your scheduled posts will be capped at
+                    the Free limit. This can&apos;t be undone.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Keep my plan</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => refundMut.mutate()}>
+                    Refund &amp; downgrade
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           )}
           {currentPlan === "free" && (
             <Button
@@ -283,15 +410,18 @@ function BillingPage() {
                         (isPopular ? " pb-shimmer shadow-lg shadow-accent-indigo/30" : "")
                       }
                       variant={isPopular ? "default" : "outline"}
-                      onClick={() => upgradeMut.mutate(plan.key as "pro_monthly" | "pro_yearly")}
-                      disabled={upgradeMut.isPending || !plan.price}
+                      onClick={() => openCheckout(plan.key as "pro_monthly" | "pro_yearly")}
+                      disabled={
+                        checkoutPlan === plan.key ||
+                        !PADDLE_PRICE[plan.key as "pro_monthly" | "pro_yearly"]
+                      }
                     >
-                      {upgradeMut.isPending ? (
+                      {checkoutPlan === plan.key ? (
                         <Loader2 className="size-4 animate-spin" />
-                      ) : plan.price ? (
+                      ) : PADDLE_PRICE[plan.key as "pro_monthly" | "pro_yearly"] ? (
                         `Upgrade to ${plan.name}`
                       ) : (
-                        "Price not set"
+                        "Coming soon"
                       )}
                     </Button>
                   ) : (
@@ -307,7 +437,7 @@ function BillingPage() {
 
         <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-text-muted">
           <ShieldCheck className="size-3.5 text-accent-emerald" />
-          Payments secured by Lemon Squeezy. Cards and local payment methods supported.
+          Payments secured by Paddle. Cards and local payment methods supported.
         </p>
       </div>
     </div>

@@ -5,9 +5,12 @@ import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
+import { robots } from "../lib/seo";
 
 export const Route = createFileRoute("/reset-password")({
-  head: () => ({ meta: [{ title: "Reset password — Postbird" }] }),
+  head: () => ({
+    meta: [{ title: "Reset password — Postbird" }, robots("noindex, follow")],
+  }),
   component: ResetPasswordPage,
 });
 

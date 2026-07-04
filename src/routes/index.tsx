@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { canonical } from "../lib/seo";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -80,13 +81,14 @@ export const Route = createFileRoute("/")({
           "Schedule LinkedIn posts and let AI write your weekly content. Never miss a posting day again.",
       },
     ],
+    links: [canonical("/")],
   }),
   component: Landing,
 });
 
 function Landing() {
   return (
-    <div className="min-h-screen bg-canvas text-foreground">
+    <div className="min-h-screen overflow-x-clip bg-canvas text-foreground">
       <Header />
       <Hero />
       <TrustStrip />
@@ -162,14 +164,14 @@ function Hero() {
         aria-hidden
         className="pb-aurora-b pointer-events-none absolute -right-32 top-40 -z-0 size-[520px] rounded-full bg-accent-emerald/10 blur-[150px]"
       />
-      <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-6 pb-24 pt-20 lg:grid-cols-2 lg:gap-8 lg:pt-28">
+      <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 px-6 pb-24 pt-20 lg:grid-cols-2 lg:gap-8 lg:pt-28">
         {/* left: copy */}
         <div className="text-center lg:text-left">
           <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-border-subtle bg-surface/60 px-3 py-1 text-xs text-muted-foreground backdrop-blur">
             <Sparkles className="size-3 text-accent-indigo" />
             AI-powered content for LinkedIn
           </div>
-          <h1 className="text-balance text-5xl font-bold leading-[1.05] tracking-tight md:text-6xl">
+          <h1 className="text-balance text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl md:text-6xl">
             Schedule. Automate.
             <br />
             <span className="bg-gradient-to-r from-accent-indigo via-accent-indigo to-accent-emerald bg-clip-text text-transparent">
@@ -342,7 +344,7 @@ function Features() {
             Stop staring at a blank LinkedIn composer
           </h2>
         </Reveal>
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-4">
           {features.map((f, i) => (
             <Reveal key={f.title} delay={i * 100}>
               <div className="pb-border-glow group relative h-full overflow-hidden rounded-2xl border border-border-subtle bg-surface p-6 transition-all duration-300 hover:-translate-y-1 hover:bg-surface-elevated">
@@ -394,7 +396,7 @@ function HowItWorks() {
             A week of content in three steps
           </h2>
         </Reveal>
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           {steps.map((s, i) => (
             <Reveal key={s.title} delay={i * 120}>
               <div className="relative h-full rounded-2xl border border-border-subtle bg-surface p-6">
@@ -463,7 +465,7 @@ function Pricing() {
             Simple plans that grow with you
           </h2>
         </Reveal>
-        <div className="grid gap-6 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           {plans.map((plan, i) => (
             <Reveal key={plan.name} delay={i * 100} className="h-full">
             <div

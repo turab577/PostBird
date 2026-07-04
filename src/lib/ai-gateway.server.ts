@@ -62,7 +62,7 @@ function buildProviders(): Provider[] {
             apiKey: process.env.OPENROUTER_API_KEY,
             model: process.env.OPENROUTER_MODEL?.trim() || "meta-llama/llama-3.3-70b-instruct:free",
             extraHeaders: {
-              "HTTP-Referer": process.env.PUBLIC_APP_URL || "https://post-bird-lemon.vercel.app",
+              "HTTP-Referer": process.env.PUBLIC_APP_URL || "https://www.postbird.online",
               "X-Title": "Postbird",
             },
           }

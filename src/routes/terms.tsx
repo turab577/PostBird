@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalLayout, Section, P, List } from "@/components/legal-layout";
+import { canonical } from "../lib/seo";
 
 export const Route = createFileRoute("/terms")({
   head: () => ({
@@ -7,6 +8,7 @@ export const Route = createFileRoute("/terms")({
       { title: "Terms & Conditions — Postbird" },
       { name: "description", content: "The terms that govern your use of Postbird." },
     ],
+    links: [canonical("/terms")],
   }),
   component: TermsPage,
 });
@@ -64,7 +66,7 @@ function TermsPage() {
           ]}
         />
         <P>
-          Payments are processed by Lemon Squeezy. Each paid term grants access for its duration (monthly
+          Payments are processed by Paddle. Each paid term grants access for its duration (monthly
           or yearly); prices may change with notice. Plan limits (such as the Free plan’s
           3-scheduled-post and 5-AI-generations-per-day caps, and Pro-only Auto Loop) are enforced
           by the Service.

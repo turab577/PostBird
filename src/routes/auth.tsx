@@ -10,6 +10,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { Sparkles, ShieldCheck, ArrowRight, Users } from "lucide-react";
+import { robots } from "../lib/seo";
 
 const search = z.object({
   mode: z.enum(["signin", "signup"]).optional(),
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/auth")({
         name: "description",
         content: "Sign in to Postbird to schedule and automate your LinkedIn posts.",
       },
+      robots("noindex, follow"),
     ],
   }),
   beforeLoad: async () => {

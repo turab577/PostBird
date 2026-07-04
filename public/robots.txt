@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+
+# Keep auth and utility pages out of the index
+Disallow: /auth
+Disallow: /reset-password
+Disallow: /dashboard
+
+Sitemap: https://www.postbird.online/sitemap.xml

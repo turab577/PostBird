@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LegalLayout, Section, P, List } from "@/components/legal-layout";
+import { canonical } from "../lib/seo";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
@@ -7,6 +8,7 @@ export const Route = createFileRoute("/privacy")({
       { title: "Privacy Policy — Postbird" },
       { name: "description", content: "How Postbird collects, uses, and protects your data." },
     ],
+    links: [canonical("/privacy")],
   }),
   component: PrivacyPage,
 });
