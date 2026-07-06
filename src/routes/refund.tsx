@@ -21,17 +21,18 @@ function RefundPage() {
       <Section heading="1. Overview">
         <P>
           This Refund Policy explains how refunds work for paid Postbird plans (Pro Monthly and Pro
-          Yearly). It forms part of our Terms &amp; Conditions. Payments are processed by our
-          Merchant of Record, Paddle, which handles billing, taxes, and refunds on our
-          behalf.
+          Yearly). Every paid plan comes with a <strong>14-day money-back guarantee</strong>: if
+          you&apos;re not satisfied, cancel within 14 days of your purchase for a full refund. It
+          forms part of our Terms &amp; Conditions. Payments are processed by our Merchant of Record,
+          Paddle, which handles billing, taxes, and refunds on our behalf.
         </P>
       </Section>
 
-      <Section heading="2. Self-serve refunds">
+      <Section heading="2. Self-serve refunds (14-day guarantee)">
         <P>
-          You can request a refund at any time while your paid plan is active from the{" "}
-          <strong>Billing</strong> page in your dashboard. Choose <strong>Request refund</strong> and
-          confirm. When you do:
+          You can request a refund within <strong>14 days</strong> of your most recent payment,
+          directly from the <strong>Billing</strong> page in your dashboard. Choose{" "}
+          <strong>Request refund</strong> and confirm. When you do:
         </P>
         <List
           items={[
@@ -50,18 +51,20 @@ function RefundPage() {
       <Section heading="3. What is eligible">
         <List
           items={[
-            "Only the most recent payment on an active paid plan is eligible for a self-serve refund.",
-            "Earlier terms that have already been fully used are generally not refundable.",
+            "The most recent payment on an active paid plan is eligible for a self-serve refund for 14 days after that payment.",
+            "Once the 14-day window has passed, that term is no longer self-serve refundable — contact us and we'll do our best to help.",
+            "Each renewal starts a new 14-day window for that term's payment.",
             "The Free plan has no charges and therefore nothing to refund.",
           ]}
         />
       </Section>
 
-      <Section heading="4. Downgrade without a refund">
+      <Section heading="4. After the 14 days — cancelling without a refund">
         <P>
-          If you simply no longer want Pro, you can let your plan lapse or switch back to Free — you
-          keep Pro features until the end of the current paid term, and no further charges are made.
-          Requesting a refund, by contrast, moves you to Free right away.
+          After the money-back window, if you no longer want Pro you can let your plan lapse so it
+          won&apos;t renew — you keep Pro features until the end of the current paid term, and no
+          further charges are made. Requesting a refund within the 14 days, by contrast, moves you to
+          Free right away.
         </P>
       </Section>
 

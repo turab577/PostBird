@@ -14,6 +14,7 @@ const SchedulePostInput = z
     auto_tone: z.string().max(40).nullable().optional(),
     auto_audience: z.string().max(40).nullable().optional(),
     auto_length: z.string().max(20).nullable().optional(),
+    social_account_id: z.string().uuid().nullable().optional(),
   })
   .refine(
     (d) =>
@@ -47,6 +48,18 @@ export const createPost = createServerFn({ method: "POST" })
       }
     }
 
+    // Only honor a chosen account that actually belongs to this user.
+    let socialAccountId: string | null = null;
+    if (data.social_account_id) {
+      const { data: acct } = await context.supabase
+        .from("social_accounts")
+        .select("id")
+        .eq("id", data.social_account_id)
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      socialAccountId = acct?.id ?? null;
+    }
+
     const { data: post, error } = await context.supabase
       .from("posts")
       .insert({
@@ -62,6 +75,7 @@ export const createPost = createServerFn({ method: "POST" })
         auto_tone: data.auto_tone ?? null,
         auto_audience: data.auto_audience ?? null,
         auto_length: data.auto_length ?? null,
+        social_account_id: socialAccountId,
       })
       .select()
       .single();
@@ -120,12 +134,20 @@ export const publishPostNow = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error || !post) throw new Error("Post not found");
 
-    const { data: account } = await context.supabase
+    // Resolve which connected account to publish from: the one chosen on the post,
+    // or the user's most recently connected real account as a fallback.
+    const accountsQuery = context.supabase
       .from("social_accounts")
       .select("access_token,platform_user_id,expires_at,is_stub")
       .eq("user_id", context.userId)
-      .eq("platform", "linkedin")
-      .maybeSingle();
+      .eq("platform", "linkedin");
+    const { data: account } = post.social_account_id
+      ? await accountsQuery.eq("id", post.social_account_id).maybeSingle()
+      : await accountsQuery
+          .eq("is_stub", false)
+          .order("connected_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
 
     if (!account || account.is_stub || !account.access_token || !account.platform_user_id) {
       throw new Error("Connect a real LinkedIn account in Settings before publishing.");
@@ -214,7 +236,8 @@ export const connectLinkedInStub = createServerFn({ method: "POST" })
           display_name: "Demo LinkedIn Account",
           is_stub: true,
         },
-        { onConflict: "user_id,platform" },
+        // Matches the multi-account unique index (user_id, platform, platform_user_id).
+        { onConflict: "user_id,platform,platform_user_id" },
       )
       .select()
       .single();
@@ -224,12 +247,19 @@ export const connectLinkedInStub = createServerFn({ method: "POST" })
 
 export const disconnectLinkedIn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    const { error } = await context.supabase
+  .inputValidator((data: unknown) =>
+    z.object({ accountId: z.string().uuid().optional() }).parse(data ?? {}),
+  )
+  .handler(async ({ data, context }) => {
+    // Disconnect one specific account when an id is given; otherwise (legacy
+    // callers) disconnect every LinkedIn account for the user.
+    let query = context.supabase
       .from("social_accounts")
       .delete()
       .eq("user_id", context.userId)
       .eq("platform", "linkedin");
+    if (data.accountId) query = query.eq("id", data.accountId);
+    const { error } = await query;
     if (error) throw error;
     return { ok: true };
   });

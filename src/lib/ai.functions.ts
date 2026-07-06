@@ -1,63 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { z } from "zod";
-
-const GenerateInput = z.object({
-  topic: z.string().min(2).max(500),
-  tone: z
-    .enum(["professional", "thought-leadership", "educational", "friendly", "corporate"])
-    .default("professional"),
-  length: z.enum(["short", "medium", "long"]).default("medium"),
-  audience: z
-    .enum(["developers", "recruiters", "founders", "marketers", "general"])
-    .default("general"),
-});
-
-type GeneratedPost = {
-  content: string;
-  hashtags: string[];
-};
-
-function buildPrompt(input: z.infer<typeof GenerateInput>) {
-  const lengthMap = { short: "80-120 words", medium: "150-220 words", long: "250-350 words" };
-  return `You are a senior LinkedIn ghostwriter for a ${input.audience} audience.
-
-Write ONE high-quality LinkedIn post about: "${input.topic}".
-
-Requirements:
-- Tone: ${input.tone.replace("-", " ")}.
-- Length: ${lengthMap[input.length]}.
-- Open with a strong hook on its own line.
-- Use short paragraphs (1-3 lines). No emojis unless tone is "friendly".
-- End with a single thoughtful question or call to action.
-- Provide 4-6 relevant hashtags.
-
-Return STRICT JSON only, no markdown fences:
-{"content": "<post body with \\n line breaks>", "hashtags": ["#Tag1", "#Tag2", ...]}`;
-}
-
-function parseGenerated(raw: string): GeneratedPost {
-  const trimmed = raw
-    .trim()
-    .replace(/^```json\s*/i, "")
-    .replace(/^```\s*/i, "")
-    .replace(/```$/i, "");
-  try {
-    const json = JSON.parse(trimmed) as { content?: string; hashtags?: string[] };
-    return {
-      content: String(json.content ?? "").trim(),
-      hashtags: Array.isArray(json.hashtags)
-        ? json.hashtags.filter((h) => typeof h === "string")
-        : [],
-    };
-  } catch {
-    return { content: trimmed, hashtags: [] };
-  }
-}
+import { PostGenInput } from "@/lib/ai-content.server";
 
 export const generatePost = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((data: unknown) => GenerateInput.parse(data))
+  .inputValidator((data: unknown) => PostGenInput.parse(data))
   .handler(async ({ data, context }) => {
     // Free plan: 5 AI generations per day.
     const { data: sub } = await context.supabase
@@ -78,20 +25,8 @@ export const generatePost = createServerFn({ method: "POST" })
       }
     }
 
-    const { callGateway } = await import("./ai-gateway.server");
-
-    const { content: raw, model } = await callGateway({
-      messages: [
-        {
-          role: "system",
-          content: "You are an expert LinkedIn content writer. Always respond with strict JSON.",
-        },
-        { role: "user", content: buildPrompt(data) },
-      ],
-      responseFormat: "json_object",
-      temperature: 0.8,
-    });
-    const result = parseGenerated(raw);
+    const { generateOnePost } = await import("@/lib/ai-content.server");
+    const { content, hashtags, model } = await generateOnePost(data);
 
     await context.supabase.from("ai_generations").insert({
       user_id: context.userId,
@@ -99,10 +34,10 @@ export const generatePost = createServerFn({ method: "POST" })
       tone: data.tone,
       length: data.length,
       audience: data.audience,
-      generated_content: result.content,
-      hashtags: result.hashtags,
+      generated_content: content,
+      hashtags,
       model,
     });
 
-    return result;
+    return { content, hashtags };
   });

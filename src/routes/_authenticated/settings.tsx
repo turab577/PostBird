@@ -4,13 +4,20 @@ import {
   useSearch,
   useNavigate,
   useLocation,
+  Link,
 } from "@tanstack/react-router";
+import { accountLimit, isPaidPlan, ACCOUNT_LIMITS } from "@/lib/plan";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { startLinkedInAuth, disconnectLinkedIn } from "@/lib/posts.functions";
-import { updateProfile, changePassword, deleteAccount, setAvatarUrl } from "@/lib/account.functions";
+import {
+  updateProfile,
+  changePassword,
+  deleteAccount,
+  setAvatarUrl,
+} from "@/lib/account.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -51,6 +58,8 @@ import {
   Linkedin,
   Link2,
   Plug,
+  Plus,
+  Lock,
 } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -170,7 +179,10 @@ function SettingsPage() {
             />
           </TabsList>
 
-          <TabsContent value="profile" className="mt-0 space-y-6 duration-300 ease-out animate-in fade-in-0 slide-in-from-bottom-2 focus-visible:ring-0">
+          <TabsContent
+            value="profile"
+            className="mt-0 space-y-6 duration-300 ease-out animate-in fade-in-0 slide-in-from-bottom-2 focus-visible:ring-0"
+          >
             <SectionHeading
               icon={User}
               title="Profile"
@@ -190,12 +202,18 @@ function SettingsPage() {
             />
           </TabsContent>
 
-          <TabsContent value="security" className="mt-0 space-y-6 duration-300 ease-out animate-in fade-in-0 slide-in-from-bottom-2 focus-visible:ring-0">
+          <TabsContent
+            value="security"
+            className="mt-0 space-y-6 duration-300 ease-out animate-in fade-in-0 slide-in-from-bottom-2 focus-visible:ring-0"
+          >
             <SectionHeading icon={KeyRound} title="Security" desc="Keep your account protected." />
             <PasswordForm />
           </TabsContent>
 
-          <TabsContent value="integrations" className="mt-0 space-y-6 duration-300 ease-out animate-in fade-in-0 slide-in-from-bottom-2 focus-visible:ring-0">
+          <TabsContent
+            value="integrations"
+            className="mt-0 space-y-6 duration-300 ease-out animate-in fade-in-0 slide-in-from-bottom-2 focus-visible:ring-0"
+          >
             <SectionHeading
               icon={Plug}
               title="Integrations"
@@ -204,7 +222,10 @@ function SettingsPage() {
             <LinkedInCard userId={user.id} />
           </TabsContent>
 
-          <TabsContent value="danger" className="mt-0 space-y-6 duration-300 ease-out animate-in fade-in-0 slide-in-from-bottom-2 focus-visible:ring-0">
+          <TabsContent
+            value="danger"
+            className="mt-0 space-y-6 duration-300 ease-out animate-in fade-in-0 slide-in-from-bottom-2 focus-visible:ring-0"
+          >
             <SectionHeading
               icon={Trash2}
               title="Danger Zone"
@@ -245,7 +266,9 @@ function SectionHeading({
         <Icon className="size-[18px]" />
       </span>
       <div>
-        <h2 className={"text-base font-semibold leading-none " + (danger ? "text-accent-rose" : "")}>
+        <h2
+          className={"text-base font-semibold leading-none " + (danger ? "text-accent-rose" : "")}
+        >
           {title}
         </h2>
         <p className="mt-1 text-[12px] text-text-muted">{desc}</p>
@@ -274,7 +297,8 @@ function AvatarCard({
     const file = e.target.files?.[0];
     e.target.value = ""; // allow re-picking the same file
     if (!file) return;
-    if (!ALLOWED_AVATAR_TYPES.includes(file.type)) return toast.error("Use a JPG, PNG, WebP, or GIF image");
+    if (!ALLOWED_AVATAR_TYPES.includes(file.type))
+      return toast.error("Use a JPG, PNG, WebP, or GIF image");
     if (file.size > MAX_AVATAR_BYTES) return toast.error("Image must be under 2 MB");
 
     setBusy(true);
@@ -333,7 +357,13 @@ function AvatarCard({
               <label className="cursor-pointer">
                 <Camera className="mr-2 size-4" />
                 {avatarUrl ? "Change" : "Upload"}
-                <input type="file" accept="image/*" className="hidden" onChange={onPick} disabled={busy} />
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={onPick}
+                  disabled={busy}
+                />
               </label>
             </Button>
           </div>
@@ -366,7 +396,8 @@ function ProfileForm({
   useEffect(() => setHeadline(initialHeadline), [initialHeadline]);
 
   const mut = useMutation({
-    mutationFn: () => update({ data: { full_name: fullName.trim(), headline: headline.trim() || null } }),
+    mutationFn: () =>
+      update({ data: { full_name: fullName.trim(), headline: headline.trim() || null } }),
     onSuccess: () => {
       toast.success("Profile updated");
       qc.invalidateQueries({ queryKey: ["profile", userId] });
@@ -374,7 +405,8 @@ function ProfileForm({
     onError: (err: unknown) => toast.error(err instanceof Error ? err.message : "Update failed"),
   });
 
-  const dirty = fullName.trim() !== initialName || (headline.trim() || "") !== (initialHeadline || "");
+  const dirty =
+    fullName.trim() !== initialName || (headline.trim() || "") !== (initialHeadline || "");
 
   return (
     <div className="group relative overflow-hidden rounded-2xl border border-border-subtle bg-surface">
@@ -386,7 +418,9 @@ function ProfileForm({
           </span>
           <div>
             <h3 className="text-sm font-semibold">Account details</h3>
-            <p className="mt-0.5 text-[11px] text-text-muted">Update your display name and headline.</p>
+            <p className="mt-0.5 text-[11px] text-text-muted">
+              Update your display name and headline.
+            </p>
           </div>
         </div>
         <div className="p-5 sm:p-6">
@@ -399,14 +433,19 @@ function ProfileForm({
             }}
           >
             <div className="space-y-1.5">
-              <Label htmlFor="email" className="flex items-center gap-1.5 text-xs font-medium text-text-muted">
+              <Label
+                htmlFor="email"
+                className="flex items-center gap-1.5 text-xs font-medium text-text-muted"
+              >
                 <AtSign className="size-3.5" /> Email
               </Label>
               <Input id="email" value={email} disabled readOnly />
               <p className="text-xs text-text-muted">Email can't be changed here.</p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="fullName" className="text-xs font-medium text-text-muted">Full name</Label>
+              <Label htmlFor="fullName" className="text-xs font-medium text-text-muted">
+                Full name
+              </Label>
               <Input
                 id="fullName"
                 value={fullName}
@@ -417,7 +456,9 @@ function ProfileForm({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="headline" className="text-xs font-medium text-text-muted">Headline</Label>
+              <Label htmlFor="headline" className="text-xs font-medium text-text-muted">
+                Headline
+              </Label>
               <Input
                 id="headline"
                 value={headline}
@@ -461,7 +502,8 @@ function PasswordForm() {
       reset();
       setOpen(false);
     },
-    onError: (err: unknown) => toast.error(err instanceof Error ? err.message : "Password change failed"),
+    onError: (err: unknown) =>
+      toast.error(err instanceof Error ? err.message : "Password change failed"),
   });
 
   function submit(e: React.FormEvent) {
@@ -482,7 +524,9 @@ function PasswordForm() {
           </span>
           <div>
             <h3 className="text-sm font-semibold">Password</h3>
-            <p className="mt-0.5 text-[11px] text-text-muted">Change the password you use to sign in.</p>
+            <p className="mt-0.5 text-[11px] text-text-muted">
+              Change the password you use to sign in.
+            </p>
           </div>
         </div>
         <div className="flex items-center justify-between gap-4 p-5 sm:p-6">
@@ -490,64 +534,66 @@ function PasswordForm() {
             <ShieldCheck className="size-4 text-accent-emerald" />
             <span>Your account is protected by a password.</span>
           </div>
-        <Dialog
-          open={open}
-          onOpenChange={(o) => {
-            setOpen(o);
-            if (!o) reset();
-          }}
-        >
-          <DialogTrigger asChild>
-            <Button variant="outline">Change password</Button>
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>Change password</DialogTitle>
-              <DialogDescription>Enter your current password and choose a new one.</DialogDescription>
-            </DialogHeader>
-            <form className="space-y-4" onSubmit={submit}>
-              <div className="space-y-1.5">
-                <Label htmlFor="current">Current password</Label>
-                <PasswordInput
-                  id="current"
-                  autoComplete="current-password"
-                  value={current}
-                  onChange={(e) => setCurrent(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="next">New password</Label>
-                <PasswordInput
-                  id="next"
-                  autoComplete="new-password"
-                  minLength={6}
-                  value={next}
-                  onChange={(e) => setNext(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="confirm">Confirm new password</Label>
-                <PasswordInput
-                  id="confirm"
-                  autoComplete="new-password"
-                  minLength={6}
-                  value={confirm}
-                  onChange={(e) => setConfirm(e.target.value)}
-                />
-              </div>
-              <DialogFooter>
-                <DialogClose asChild>
-                  <Button type="button" variant="ghost" disabled={mut.isPending}>
-                    Cancel
+          <Dialog
+            open={open}
+            onOpenChange={(o) => {
+              setOpen(o);
+              if (!o) reset();
+            }}
+          >
+            <DialogTrigger asChild>
+              <Button variant="outline">Change password</Button>
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Change password</DialogTitle>
+                <DialogDescription>
+                  Enter your current password and choose a new one.
+                </DialogDescription>
+              </DialogHeader>
+              <form className="space-y-4" onSubmit={submit}>
+                <div className="space-y-1.5">
+                  <Label htmlFor="current">Current password</Label>
+                  <PasswordInput
+                    id="current"
+                    autoComplete="current-password"
+                    value={current}
+                    onChange={(e) => setCurrent(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="next">New password</Label>
+                  <PasswordInput
+                    id="next"
+                    autoComplete="new-password"
+                    minLength={6}
+                    value={next}
+                    onChange={(e) => setNext(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="confirm">Confirm new password</Label>
+                  <PasswordInput
+                    id="confirm"
+                    autoComplete="new-password"
+                    minLength={6}
+                    value={confirm}
+                    onChange={(e) => setConfirm(e.target.value)}
+                  />
+                </div>
+                <DialogFooter>
+                  <DialogClose asChild>
+                    <Button type="button" variant="ghost" disabled={mut.isPending}>
+                      Cancel
+                    </Button>
+                  </DialogClose>
+                  <Button type="submit" disabled={mut.isPending || !current || !next || !confirm}>
+                    {mut.isPending ? "Updating..." : "Update password"}
                   </Button>
-                </DialogClose>
-                <Button type="submit" disabled={mut.isPending || !current || !next || !confirm}>
-                  {mut.isPending ? "Updating..." : "Update password"}
-                </Button>
-              </DialogFooter>
-            </form>
-          </DialogContent>
-        </Dialog>
+                </DialogFooter>
+              </form>
+            </DialogContent>
+          </Dialog>
         </div>
       </div>
     </div>
@@ -561,24 +607,41 @@ function LinkedInCard({ userId }: { userId: string }) {
   const startAuth = useServerFn(startLinkedInAuth);
   const disconnect = useServerFn(disconnectLinkedIn);
 
-  const { data: account } = useQuery({
-    queryKey: ["linkedin-account", userId],
+  const { data: accounts } = useQuery({
+    queryKey: ["linkedin-accounts", userId],
     queryFn: async () => {
       const { data } = await supabase
         .from("social_accounts")
-        .select("is_stub,display_name,platform_user_id")
+        .select("id,is_stub,display_name,avatar_url,platform_user_id")
         .eq("user_id", userId)
         .eq("platform", "linkedin")
+        .order("connected_at", { ascending: false });
+      return data ?? [];
+    },
+  });
+
+  const { data: subscription } = useQuery({
+    queryKey: ["subscription", userId],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("subscriptions")
+        .select("plan")
+        .eq("user_id", userId)
         .maybeSingle();
       return data;
     },
   });
+
+  const realAccounts = (accounts ?? []).filter((a) => !a.is_stub);
+  const limit = accountLimit(subscription?.plan);
+  const pro = isPaidPlan(subscription?.plan);
 
   // Surface the OAuth round-trip result, then strip the query params.
   useEffect(() => {
     if (!linkedinResult) return;
     if (linkedinResult === "connected") {
       toast.success("LinkedIn connected");
+      qc.invalidateQueries({ queryKey: ["linkedin-accounts"] });
       qc.invalidateQueries({ queryKey: ["linkedin-account"] });
     } else if (linkedinResult === "error") {
       toast.error(`LinkedIn connection failed: ${reason ?? "unknown error"}`);
@@ -595,66 +658,136 @@ function LinkedInCard({ userId }: { userId: string }) {
   });
 
   const disconnectMut = useMutation({
-    mutationFn: () => disconnect({}),
+    mutationFn: (accountId: string) => disconnect({ data: { accountId } }),
     onSuccess: () => {
-      toast.success("Disconnected");
+      toast.success("Account disconnected");
+      qc.invalidateQueries({ queryKey: ["linkedin-accounts"] });
       qc.invalidateQueries({ queryKey: ["linkedin-account"] });
     },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   return (
     <>
       <div className="group relative overflow-hidden rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6">
         <div className="pb-border-glow" />
-        <div className="relative flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-4">
-            <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20 transition-transform group-hover:scale-105">
-              <Linkedin className="size-6" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-semibold">LinkedIn</h3>
-                {account ? (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-accent-emerald/30 bg-accent-emerald/[0.08] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-accent-emerald">
-                    <span className="relative flex size-2">
-                      <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent-emerald/60" />
-                      <span className="relative inline-flex size-2 rounded-full bg-accent-emerald" />
-                    </span>
-                    Connected
-                  </span>
-                ) : (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-text-muted">
-                    Not connected
-                  </span>
-                )}
+        <div className="relative">
+          {/* Header row */}
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-4">
+              <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20 transition-transform group-hover:scale-105">
+                <Linkedin className="size-6" />
               </div>
-              <p className="mt-1.5 text-sm text-text-muted">
-                {account
-                  ? `Connected as ${account.display_name ?? account.platform_user_id}`
-                  : "Connect your LinkedIn account to start publishing."}
-              </p>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-semibold">LinkedIn</h3>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-text-muted">
+                    {realAccounts.length} / {limit} connected
+                  </span>
+                </div>
+                <p className="mt-1.5 text-sm text-text-muted">
+                  {realAccounts.length === 0
+                    ? "Connect your LinkedIn account to start publishing."
+                    : pro
+                      ? "Connect up to three accounts and choose which one each post publishes from."
+                      : "Upgrade to Pro to connect up to three LinkedIn accounts."}
+                </p>
+              </div>
             </div>
           </div>
-          <div className="shrink-0">
-            {account ? (
-              <Button
-                variant="outline"
-                onClick={() => disconnectMut.mutate()}
-                disabled={disconnectMut.isPending}
-              >
-                Disconnect
-              </Button>
-            ) : (
-              <Button
-                className="pb-shimmer w-full shadow-lg shadow-accent-indigo/30 sm:w-auto"
-                onClick={() => connectMut.mutate()}
-                disabled={connectMut.isPending}
-              >
-                <Link2 className="size-4" />
-                {connectMut.isPending ? "Redirecting…" : "Connect LinkedIn"}
-              </Button>
-            )}
-          </div>
+
+          {/* Account slots — always three; filled slots show the account,
+              empty slots invite another, locked slots prompt an upgrade. */}
+          <ul className="mt-5 space-y-2.5">
+            {Array.from({ length: ACCOUNT_LIMITS.pro }).map((_, i) => {
+              const a = realAccounts[i];
+
+              // Filled slot — a connected account.
+              if (a) {
+                return (
+                  <li
+                    key={a.id}
+                    className="flex items-center gap-3 rounded-xl border border-border-subtle bg-canvas/50 p-3"
+                  >
+                    <Avatar className="size-9 shrink-0">
+                      {a.avatar_url && (
+                        <AvatarImage src={a.avatar_url} alt={a.display_name ?? ""} />
+                      )}
+                      <AvatarFallback className="bg-zinc-800 text-[11px] font-semibold uppercase text-zinc-300">
+                        {(a.display_name ?? a.platform_user_id ?? "LI").slice(0, 2)}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">
+                        {a.display_name ?? a.platform_user_id ?? "LinkedIn account"}
+                      </p>
+                      <p className="flex items-center gap-1.5 text-[11px] text-accent-emerald">
+                        <span className="relative flex size-1.5">
+                          <span className="absolute inline-flex size-full animate-ping rounded-full bg-accent-emerald/60" />
+                          <span className="relative inline-flex size-1.5 rounded-full bg-accent-emerald" />
+                        </span>
+                        Connected
+                      </p>
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => disconnectMut.mutate(a.id)}
+                      disabled={disconnectMut.isPending}
+                    >
+                      Disconnect
+                    </Button>
+                  </li>
+                );
+              }
+
+              // Empty slot within this plan's limit — add another account.
+              if (i < limit) {
+                return (
+                  <li key={`slot-${i}`}>
+                    <button
+                      type="button"
+                      onClick={() => connectMut.mutate()}
+                      disabled={connectMut.isPending}
+                      className="flex w-full items-center gap-3 rounded-xl border border-dashed border-border-subtle bg-canvas/30 p-3 text-left transition-colors hover:border-accent-indigo/50 hover:bg-accent-indigo/[0.04] disabled:opacity-60"
+                    >
+                      <span className="grid size-9 shrink-0 place-items-center rounded-full border border-dashed border-border-subtle text-accent-indigo">
+                        <Plus className="size-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium">
+                          {connectMut.isPending ? "Redirecting…" : "Add account"}
+                        </p>
+                        <p className="text-[11px] text-text-muted">
+                          Connect a LinkedIn account to this slot
+                        </p>
+                      </div>
+                      <Link2 className="size-4 shrink-0 text-text-muted" />
+                    </button>
+                  </li>
+                );
+              }
+
+              // Locked slot — beyond the current plan's limit (Free users).
+              return (
+                <li
+                  key={`slot-${i}`}
+                  className="flex items-center gap-3 rounded-xl border border-dashed border-border-subtle bg-white/[0.01] p-3 opacity-80"
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full border border-dashed border-border-subtle text-text-muted">
+                    <Lock className="size-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-medium text-text-muted">Add account</p>
+                    <p className="text-[11px] text-text-muted">Upgrade to Pro to unlock</p>
+                  </div>
+                  <Button asChild size="sm" variant="outline">
+                    <Link to="/billing">Upgrade</Link>
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       </div>
 
@@ -706,46 +839,46 @@ function DangerZone() {
           </div>
         </div>
         <div className="p-5 sm:p-6">
-        <AlertDialog
-          open={open}
-          onOpenChange={(o) => {
-            setOpen(o);
-            if (!o) setPassword("");
-          }}
-        >
-          <AlertDialogTrigger asChild>
-            <Button variant="destructive">Delete my account</Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete your account?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This permanently removes your profile, posts, schedules, and connected accounts.
-                Enter your password to confirm.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <div className="space-y-1.5">
-              <Label htmlFor="del-password">Password</Label>
-              <PasswordInput
-                id="del-password"
-                autoComplete="current-password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-              />
-            </div>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={mut.isPending}>Cancel</AlertDialogCancel>
-              <Button
-                variant="destructive"
-                disabled={!password || mut.isPending}
-                onClick={() => mut.mutate()}
-              >
-                {mut.isPending ? "Deleting..." : "Permanently delete"}
-              </Button>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+          <AlertDialog
+            open={open}
+            onOpenChange={(o) => {
+              setOpen(o);
+              if (!o) setPassword("");
+            }}
+          >
+            <AlertDialogTrigger asChild>
+              <Button variant="destructive">Delete my account</Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete your account?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This permanently removes your profile, posts, schedules, and connected accounts.
+                  Enter your password to confirm.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <div className="space-y-1.5">
+                <Label htmlFor="del-password">Password</Label>
+                <PasswordInput
+                  id="del-password"
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                />
+              </div>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={mut.isPending}>Cancel</AlertDialogCancel>
+                <Button
+                  variant="destructive"
+                  disabled={!password || mut.isPending}
+                  onClick={() => mut.mutate()}
+                >
+                  {mut.isPending ? "Deleting..." : "Permanently delete"}
+                </Button>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       </div>
     </div>

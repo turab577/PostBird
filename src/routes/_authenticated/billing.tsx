@@ -6,6 +6,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { initializePaddle, type Paddle } from "@paddle/paddle-js";
 import { supabase } from "@/integrations/supabase/client";
 import { syncSubscription, requestRefund } from "@/lib/billing.functions";
+import { REFUND_WINDOW_DAYS, withinRefundWindow } from "@/lib/plan";
 import {
   CreditCard,
   Check,
@@ -242,6 +243,8 @@ function BillingPage() {
   const currentPlan = (sub?.plan ?? "free") as PlanKey;
   // Refunds apply only while a paid plan is live.
   const isActivePaid = currentPlan !== "free" && sub?.status === "active";
+  // ...and only within the 14-day money-back guarantee window.
+  const refundEligible = isActivePaid && withinRefundWindow(currentPlan, sub?.current_period_end);
 
   return (
     <div className="relative overflow-y-auto">
@@ -277,13 +280,13 @@ function BillingPage() {
             <span
               className={
                 "inline-flex items-center gap-1.5 rounded-full border border-border-subtle bg-white/[0.02] px-2.5 py-1 text-[11px] font-medium text-text-muted" +
-                (isActivePaid ? "" : " ml-auto")
+                (refundEligible ? "" : " ml-auto")
               }
             >
               Renews {new Date(sub.current_period_end).toLocaleDateString()}
             </span>
           )}
-          {isActivePaid && (
+          {refundEligible && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
                 <Button
@@ -435,10 +438,17 @@ function BillingPage() {
           })}
         </div>
 
-        <p className="mt-6 flex items-center justify-center gap-1.5 text-center text-xs text-text-muted">
-          <ShieldCheck className="size-3.5 text-accent-emerald" />
-          Payments secured by Paddle. Cards and local payment methods supported.
-        </p>
+        <div className="mt-6 flex flex-col items-center gap-1.5 text-center text-xs text-text-muted">
+          <p className="flex items-center gap-1.5">
+            <RotateCcw className="size-3.5 text-accent-emerald" />
+            {REFUND_WINDOW_DAYS}-day money-back guarantee — full refund if you cancel within{" "}
+            {REFUND_WINDOW_DAYS} days.
+          </p>
+          <p className="flex items-center gap-1.5">
+            <ShieldCheck className="size-3.5 text-accent-emerald" />
+            Payments secured by Paddle. Cards and local payment methods supported.
+          </p>
+        </div>
       </div>
     </div>
   );

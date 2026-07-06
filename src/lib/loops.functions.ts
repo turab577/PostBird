@@ -20,6 +20,7 @@ const LoopShape = {
   tone: z.string().max(40).default("professional"),
   audience: z.string().max(40).default("general"),
   length: z.string().max(20).default("medium"),
+  social_account_id: z.string().uuid().nullable().optional(),
 };
 
 const CreateLoopInput = z.object(LoopShape);
@@ -57,6 +58,18 @@ export const createLoop = createServerFn({ method: "POST" })
       from: new Date(),
     });
 
+    // Only honor a target account that belongs to this user.
+    let socialAccountId: string | null = null;
+    if (data.social_account_id) {
+      const { data: acct } = await context.supabase
+        .from("social_accounts")
+        .select("id")
+        .eq("id", data.social_account_id)
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      socialAccountId = acct?.id ?? null;
+    }
+
     const { data: loop, error } = await context.supabase
       .from("post_loops")
       .insert({
@@ -71,11 +84,85 @@ export const createLoop = createServerFn({ method: "POST" })
         length: data.length,
         next_run_at: nextRun.toISOString(),
         active: true,
+        social_account_id: socialAccountId,
       })
       .select()
       .single();
     if (error) throw error;
     return loop;
+  });
+
+// How many sample posts a preview generates. Kept small so it demonstrates the
+// "AI picks distinct topics and writes each" magic without burning the free
+// plan's daily AI budget.
+const MAX_PREVIEW_POSTS = 3;
+const FREE_DAILY_AI_LIMIT = 5;
+
+const PreviewLoopInput = z.object({
+  topics: LoopShape.topics,
+  tone: z.string().max(40).default("professional"),
+  audience: z.string().max(40).default("general"),
+  length: z.string().max(20).default("medium"),
+});
+
+// Generate a handful of sample posts for the given loop config WITHOUT creating
+// or activating a loop. Available to every plan — it's how free users experience
+// Auto Loop's value before upgrading. Previews draw from the same daily AI budget
+// as manual generation, so they're naturally rate-limited (and metered) on Free.
+export const previewLoop = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((data: unknown) => PreviewLoopInput.parse(data))
+  .handler(async ({ data, context }) => {
+    const { data: sub } = await context.supabase
+      .from("subscriptions")
+      .select("plan")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    const isFree = !sub || sub.plan === "free";
+
+    // Distinct topics, capped for cost.
+    const topics = data.topics.slice(0, MAX_PREVIEW_POSTS);
+    let allowed = topics.length;
+
+    if (isFree) {
+      const since = new Date();
+      since.setHours(0, 0, 0, 0);
+      const { count } = await context.supabase
+        .from("ai_generations")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", context.userId)
+        .gte("created_at", since.toISOString());
+      const remaining = FREE_DAILY_AI_LIMIT - (count ?? 0);
+      if (remaining <= 0) {
+        throw new Error(
+          `Free plan: ${FREE_DAILY_AI_LIMIT} AI generations per day. Upgrade to Pro for unlimited previews.`,
+        );
+      }
+      allowed = Math.min(allowed, remaining);
+    }
+
+    const { coercePostParams, generateOnePost } = await import("@/lib/ai-content.server");
+    const params = coercePostParams(data);
+
+    const picked = topics.slice(0, allowed);
+    const posts: { topic: string; content: string; hashtags: string[] }[] = [];
+    for (const topic of picked) {
+      const gen = await generateOnePost({ topic, ...params });
+      // Count the preview against the user's generation history (meters Free plan).
+      await context.supabase.from("ai_generations").insert({
+        user_id: context.userId,
+        topic,
+        tone: params.tone,
+        length: params.length,
+        audience: params.audience,
+        generated_content: gen.content,
+        hashtags: gen.hashtags,
+        model: gen.model,
+      });
+      posts.push({ topic, content: gen.content, hashtags: gen.hashtags });
+    }
+
+    return { posts, generated: posts.length, requested: data.topics.length, isFree };
   });
 
 const UpdateLoopInput = z.object({

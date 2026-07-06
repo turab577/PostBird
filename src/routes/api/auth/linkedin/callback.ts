@@ -20,6 +20,7 @@ async function persistLinkedInAccount(
   info: LinkedInUserInfo,
   token: TokenResponse,
   scopeFallback: string,
+  rejectDuplicate = false,
 ) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const expiresAt = new Date(Date.now() + token.expires_in * 1000).toISOString();
@@ -46,21 +47,61 @@ async function persistLinkedInAccount(
     }
   }
 
-  const { error } = await supabaseAdmin.from("social_accounts").upsert(
-    {
-      user_id: userId,
-      platform: "linkedin",
-      platform_user_id: info.sub,
-      display_name: info.name ?? info.email ?? "LinkedIn member",
-      avatar_url: avatarUrl,
-      access_token: token.access_token,
-      refresh_token: token.refresh_token ?? null,
-      expires_at: expiresAt,
-      scope: token.scope ?? scopeFallback,
-      is_stub: false,
-    },
-    { onConflict: "user_id,platform" },
-  );
+  const row = {
+    user_id: userId,
+    platform: "linkedin" as const,
+    platform_user_id: info.sub,
+    display_name: info.name ?? info.email ?? "LinkedIn member",
+    avatar_url: avatarUrl,
+    access_token: token.access_token,
+    refresh_token: token.refresh_token ?? null,
+    expires_at: expiresAt,
+    scope: token.scope ?? scopeFallback,
+    is_stub: false,
+  };
+
+  // Is this identity already connected for this user? On an explicit connect we
+  // reject the duplicate; on login we just refresh the token (re-connecting the
+  // same account never counts against the plan limit).
+  const { data: existing } = await supabaseAdmin
+    .from("social_accounts")
+    .select("id,is_stub")
+    .eq("user_id", userId)
+    .eq("platform", "linkedin")
+    .eq("platform_user_id", info.sub)
+    .maybeSingle();
+
+  if (existing) {
+    if (rejectDuplicate && !existing.is_stub) {
+      throw new Error(
+        `${info.name ?? "This LinkedIn account"} is already connected.`,
+      );
+    }
+    const { error } = await supabaseAdmin.from("social_accounts").update(row).eq("id", existing.id);
+    if (error) throw error;
+    return;
+  }
+
+  // New account — enforce the per-plan cap (Free = 1, Pro = 3).
+  const { accountLimit } = await import("@/lib/plan");
+  const [{ count }, { data: sub }] = await Promise.all([
+    supabaseAdmin
+      .from("social_accounts")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("platform", "linkedin"),
+    supabaseAdmin.from("subscriptions").select("plan").eq("user_id", userId).maybeSingle(),
+  ]);
+  const limit = accountLimit(sub?.plan);
+  if ((count ?? 0) >= limit) {
+    throw new Error(
+      limit === 1
+        ? "The Free plan connects 1 LinkedIn account. Upgrade to Pro to connect up to 3."
+        : `You've reached your plan's limit of ${limit} connected accounts.`,
+    );
+  }
+
+  const { error } = await supabaseAdmin.from("social_accounts").insert(row);
   if (error) throw error;
 }
 
@@ -165,7 +206,7 @@ export const Route = createFileRoute("/api/auth/linkedin/callback")({
           }
 
           // --- Connect account to the existing user ---
-          await persistLinkedInAccount(subject, info, token, lk.LINKEDIN_SCOPE);
+          await persistLinkedInAccount(subject, info, token, lk.LINKEDIN_SCOPE, true);
           return settings("linkedin=connected");
         } catch (e) {
           const reason = e instanceof Error ? e.message : "connect_failed";

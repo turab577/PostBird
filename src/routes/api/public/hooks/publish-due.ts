@@ -14,6 +14,7 @@ type LoopRow = {
   tone: string;
   audience: string;
   length: string;
+  social_account_id: string | null;
 };
 
 type DuePost = {
@@ -26,6 +27,7 @@ type DuePost = {
   auto_tone: string | null;
   auto_audience: string | null;
   auto_length: string | null;
+  social_account_id: string | null;
 };
 
 function buildPrompt(p: { topic: string; tone: string; audience: string; length: string }) {
@@ -107,7 +109,7 @@ async function runDueLoops(
   const { data: loops, error } = await supabaseAdmin
     .from("post_loops")
     .select(
-      "id,user_id,topics,frequency_count,frequency_unit,last_topic,recent_topics,next_run_at,tone,audience,length",
+      "id,user_id,topics,frequency_count,frequency_unit,last_topic,recent_topics,next_run_at,tone,audience,length,social_account_id",
     )
     .eq("active", true)
     .lte("next_run_at", now.toISOString())
@@ -179,6 +181,7 @@ async function runDueLoops(
           auto_tone: loop.tone,
           auto_audience: loop.audience,
           auto_length: loop.length,
+          social_account_id: loop.social_account_id ?? null,
         })),
       );
 
@@ -220,7 +223,9 @@ async function runPublishDue(): Promise<Response> {
   const loopPosts = await runDueLoops(supabaseAdmin, now);
   const { data: due, error } = await supabaseAdmin
     .from("posts")
-    .select("id,user_id,content,hashtags,media_urls,auto_topic,auto_tone,auto_audience,auto_length")
+    .select(
+      "id,user_id,content,hashtags,media_urls,auto_topic,auto_tone,auto_audience,auto_length,social_account_id",
+    )
     .eq("status", "scheduled")
     .lte("scheduled_at", nowIso)
     .limit(25);
@@ -265,13 +270,20 @@ async function runPublishDue(): Promise<Response> {
         hashtags = parsed.hashtags.length ? parsed.hashtags : hashtags;
       }
 
-      // Real LinkedIn publish using the post owner's stored token + member URN.
-      const { data: account } = await supabaseAdmin
+      // Real LinkedIn publish. Use the account chosen on the post, or fall back to
+      // the user's most recently connected real account.
+      const accountQuery = supabaseAdmin
         .from("social_accounts")
         .select("access_token,platform_user_id,expires_at,is_stub")
         .eq("user_id", post.user_id)
-        .eq("platform", "linkedin")
-        .maybeSingle();
+        .eq("platform", "linkedin");
+      const { data: account } = post.social_account_id
+        ? await accountQuery.eq("id", post.social_account_id).maybeSingle()
+        : await accountQuery
+            .eq("is_stub", false)
+            .order("connected_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
 
       if (!account || account.is_stub || !account.access_token || !account.platform_user_id) {
         throw new Error("No connected LinkedIn account for this user.");

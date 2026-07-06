@@ -120,13 +120,17 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { data: linkedin } = useQuery({
     queryKey: ["linkedin-account", user.id],
     queryFn: async () => {
+      // A user may now have several connected accounts — return the first real one
+      // (or the first stub) so status indicators keep working with one row.
       const { data } = await supabase
         .from("social_accounts")
         .select("is_stub,display_name,platform_user_id")
         .eq("user_id", user.id)
         .eq("platform", "linkedin")
-        .maybeSingle();
-      return data;
+        .order("is_stub", { ascending: true })
+        .order("connected_at", { ascending: false })
+        .limit(1);
+      return data?.[0] ?? null;
     },
   });
 

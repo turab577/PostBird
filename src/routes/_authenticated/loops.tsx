@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
-import { createLoop, deleteLoop, listLoops, updateLoop } from "@/lib/loops.functions";
+import { createLoop, deleteLoop, listLoops, previewLoop, updateLoop } from "@/lib/loops.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,6 +27,7 @@ import {
   CalendarClock,
   Wand2,
   Tags,
+  Copy,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -52,6 +53,7 @@ function LoopsPage() {
   const createFn = useServerFn(createLoop);
   const updateFn = useServerFn(updateLoop);
   const deleteFn = useServerFn(deleteLoop);
+  const previewFn = useServerFn(previewLoop);
 
   const [topics, setTopics] = useState<string[]>([]);
   const [topicInput, setTopicInput] = useState("");
@@ -136,7 +138,34 @@ function LoopsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // Preview lets any user (Free included) see the AI drafts this loop would write,
+  // before committing to activation. It's the free "aha" that drives upgrades.
+  const [preview, setPreview] = useState<
+    { topic: string; content: string; hashtags: string[] }[]
+  >([]);
+  const previewMut = useMutation({
+    mutationFn: () => previewFn({ data: { topics, tone, audience, length } }),
+    onSuccess: (r) => {
+      setPreview(r.posts);
+      if (r.posts.length === 0) {
+        toast.error("Couldn't generate a preview. Try again in a moment.");
+      } else if (r.generated < Math.min(r.requested, 3)) {
+        toast.message(`Previewed ${r.generated} post${r.generated === 1 ? "" : "s"} (daily limit).`);
+      }
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  function copyDraft(p: { content: string; hashtags: string[] }) {
+    const text = p.hashtags.length ? `${p.content}\n\n${p.hashtags.join(" ")}` : p.content;
+    navigator.clipboard?.writeText(text).then(
+      () => toast.success("Draft copied"),
+      () => toast.error("Couldn't copy"),
+    );
+  }
+
   const canCreate = topics.length >= 1 && count >= 1 && !createMut.isPending;
+  const canPreview = topics.length >= 1 && !previewMut.isPending;
   const loops = loopsQuery.data ?? [];
 
   return (
@@ -158,39 +187,8 @@ function LoopsPage() {
           subtitle="Drop in your topics and a cadence. AI picks a fresh topic each time, writes the post, and publishes it automatically — no scheduling, no repeats."
         />
 
-        {!isPro && (
-          <div className="group relative overflow-hidden rounded-3xl border border-accent-indigo/30 bg-gradient-to-br from-accent-indigo/15 via-surface to-surface p-8 text-center">
-            <div
-              aria-hidden
-              className="pointer-events-none absolute -right-10 -top-10 size-40 rounded-full bg-accent-indigo/25 blur-3xl transition-opacity duration-500 group-hover:opacity-80"
-            />
-            <div className="relative flex flex-col items-center gap-4">
-              <span className="inline-flex size-14 items-center justify-center rounded-2xl bg-accent-indigo/20 text-accent-indigo ring-1 ring-inset ring-accent-indigo/30">
-                <Lock className="size-7" />
-              </span>
-              <div>
-                <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-accent-indigo/30 bg-accent-indigo/[0.06] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-accent-indigo">
-                  <Sparkles className="size-3" /> Pro
-                </span>
-                <h2 className="text-lg font-bold">Auto Loop is a Pro feature</h2>
-                <p className="mx-auto mt-1 max-w-md text-sm text-text-muted">
-                  Hands-off automated posting from a topic pool is available on Pro. Upgrade to set
-                  it and forget it.
-                </p>
-              </div>
-              <Button asChild className="pb-shimmer shadow-lg shadow-accent-indigo/30">
-                <Link to="/billing">
-                  <Sparkles className="size-4" /> Upgrade to Pro
-                </Link>
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {isPro && (
-          <>
-            {/* Create form */}
-            <div className="group relative mb-10 overflow-hidden rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6">
+        {/* Create form — everyone can build & preview; only Pro can activate. */}
+        <div className="group relative mb-10 overflow-hidden rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6">
               <div className="pb-border-glow" />
               <div className="relative grid gap-5">
                 <div className="flex items-center gap-2.5 border-b border-border-subtle pb-4">
@@ -204,6 +202,18 @@ function LoopsPage() {
                     </p>
                   </div>
                 </div>
+
+                {!isPro && (
+                  <div className="flex items-start gap-2.5 rounded-xl border border-accent-indigo/20 bg-accent-indigo/[0.05] p-3 text-xs text-text-muted">
+                    <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent-indigo" />
+                    <span>
+                      <span className="font-semibold text-foreground">Preview is free.</span> Generate
+                      sample posts from your topics to see Auto Loop in action. Activating hands-off,
+                      automated publishing is a{" "}
+                      <span className="font-semibold text-accent-indigo">Pro</span> feature.
+                    </span>
+                  </div>
+                )}
 
                 <div>
                   <Label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-text-muted">
@@ -343,20 +353,116 @@ function LoopsPage() {
                     {cadenceText(count, unit)}, all at {postTime} ({BROWSER_TZ}). Then repeats next{" "}
                     {unit}.
                   </p>
-                  <Button
-                    onClick={() => createMut.mutate()}
-                    disabled={!canCreate}
-                    className="pb-shimmer shadow-lg shadow-accent-indigo/30"
-                  >
-                    <Sparkles className="size-4" />
-                    {createMut.isPending ? "Starting..." : "Start loop"}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => previewMut.mutate()}
+                      disabled={!canPreview}
+                    >
+                      <Wand2 className="size-4" />
+                      {previewMut.isPending ? "Generating…" : "Preview posts"}
+                    </Button>
+                    {isPro ? (
+                      <Button
+                        onClick={() => createMut.mutate()}
+                        disabled={!canCreate}
+                        className="pb-shimmer shadow-lg shadow-accent-indigo/30"
+                      >
+                        <Sparkles className="size-4" />
+                        {createMut.isPending ? "Starting..." : "Start loop"}
+                      </Button>
+                    ) : (
+                      <Button asChild className="pb-shimmer shadow-lg shadow-accent-indigo/30">
+                        <Link to="/billing">
+                          <Lock className="size-4" /> Upgrade to activate
+                        </Link>
+                      </Button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
 
-            {/* Active loops */}
-            <div className="mb-4 flex items-center gap-2.5">
+            {/* Preview results — the free "aha": AI drafts this loop would write. */}
+            {preview.length > 0 && (
+              <div className="mb-10">
+                <div className="mb-4 flex items-center gap-2.5">
+                  <span className="flex size-8 items-center justify-center rounded-lg bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20">
+                    <Sparkles className="size-4" />
+                  </span>
+                  <div>
+                    <h2 className="text-sm font-semibold leading-none">Preview</h2>
+                    <p className="mt-1 text-[11px] text-text-muted">
+                      Sample posts AI wrote from your topics — a taste of what this loop would
+                      publish.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {preview.map((p, i) => (
+                    <div
+                      key={`${p.topic}-${i}`}
+                      className="group relative flex flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface p-4"
+                    >
+                      <div className="pb-border-glow" />
+                      <div className="relative flex flex-1 flex-col">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-accent-indigo/30 bg-accent-indigo/[0.06] px-2.5 py-1 text-[11px] font-semibold text-accent-indigo">
+                            <Hash className="size-3 shrink-0" />
+                            <span className="truncate">{p.topic}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => copyDraft(p)}
+                            className="grid size-7 shrink-0 place-items-center rounded-lg text-text-muted transition-colors hover:bg-white/5 hover:text-foreground"
+                            title="Copy draft"
+                          >
+                            <Copy className="size-3.5" />
+                          </button>
+                        </div>
+                        <p className="flex-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
+                          {p.content}
+                        </p>
+                        {p.hashtags.length > 0 && (
+                          <p className="mt-3 text-xs font-medium text-accent-indigo/80">
+                            {p.hashtags.join(" ")}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                {!isPro && (
+                  <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border border-accent-indigo/30 bg-gradient-to-br from-accent-indigo/15 via-surface to-surface p-5 text-center sm:flex-row sm:justify-between sm:text-left">
+                    <div className="flex items-center gap-3">
+                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-indigo/20 text-accent-indigo ring-1 ring-inset ring-accent-indigo/30">
+                        <Repeat className="size-5" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-semibold">Love these? Put them on autopilot.</p>
+                        <p className="text-xs text-text-muted">
+                          Pro publishes fresh posts like these automatically on your cadence — no
+                          manual scheduling.
+                        </p>
+                      </div>
+                    </div>
+                    <Button asChild className="pb-shimmer shrink-0 shadow-lg shadow-accent-indigo/30">
+                      <Link to="/billing">
+                        <Sparkles className="size-4" /> Upgrade to Pro
+                      </Link>
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Active loops — Pro only. */}
+            {isPro && (
+              <>
+                <div className="mb-4 flex items-center gap-2.5">
               <span className="flex size-8 items-center justify-center rounded-lg bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20">
                 <ListChecks className="size-4" />
               </span>

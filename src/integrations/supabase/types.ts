@@ -72,6 +72,7 @@ export type Database = {
           published_at: string | null
           retry_count: number
           scheduled_at: string | null
+          social_account_id: string | null
           status: Database["public"]["Enums"]["post_status"]
           updated_at: string
           user_id: string
@@ -94,6 +95,7 @@ export type Database = {
           published_at?: string | null
           retry_count?: number
           scheduled_at?: string | null
+          social_account_id?: string | null
           status?: Database["public"]["Enums"]["post_status"]
           updated_at?: string
           user_id: string
@@ -116,6 +118,7 @@ export type Database = {
           published_at?: string | null
           retry_count?: number
           scheduled_at?: string | null
+          social_account_id?: string | null
           status?: Database["public"]["Enums"]["post_status"]
           updated_at?: string
           user_id?: string
@@ -135,6 +138,7 @@ export type Database = {
           next_run_at: string
           post_time: string
           recent_topics: string[]
+          social_account_id: string | null
           timezone: string
           tone: string
           topics: string[]
@@ -153,6 +157,7 @@ export type Database = {
           next_run_at: string
           post_time?: string
           recent_topics?: string[]
+          social_account_id?: string | null
           timezone?: string
           tone?: string
           topics?: string[]
@@ -171,6 +176,7 @@ export type Database = {
           next_run_at?: string
           post_time?: string
           recent_topics?: string[]
+          social_account_id?: string | null
           timezone?: string
           tone?: string
           topics?: string[]

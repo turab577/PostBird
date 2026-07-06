@@ -34,6 +34,7 @@ import {
   Hash,
   Eye,
   Wand2,
+  Linkedin,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -107,21 +108,34 @@ function CreatePage() {
       return data;
     },
   });
-  // Real LinkedIn identity (name + profile picture) captured at OAuth — this is
-  // what actually shows on the published post, so prefer it in the preview.
-  const { data: linkedin } = useQuery({
-    queryKey: ["linkedin-preview-account", user.id],
+  // Connected LinkedIn identities captured at OAuth. Pro users can have several;
+  // the composer lets them choose which one this post publishes from, and the
+  // preview reflects that account's name + avatar.
+  const { data: accounts } = useQuery({
+    queryKey: ["linkedin-accounts", user.id],
     queryFn: async () => {
       const { data } = await supabase
         .from("social_accounts")
-        .select("display_name,avatar_url,is_stub")
+        .select("id,display_name,avatar_url,is_stub,platform_user_id")
         .eq("user_id", user.id)
         .eq("platform", "linkedin")
-        .maybeSingle();
-      return data;
+        .order("connected_at", { ascending: false });
+      return data ?? [];
     },
   });
-  const li = linkedin && !linkedin.is_stub ? linkedin : null;
+  const realAccounts = (accounts ?? []).filter((a) => !a.is_stub);
+
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  useEffect(() => {
+    const reals = (accounts ?? []).filter((a) => !a.is_stub);
+    if (reals.length === 0) {
+      setSelectedAccountId(null);
+      return;
+    }
+    setSelectedAccountId((prev) => (prev && reals.some((a) => a.id === prev) ? prev : reals[0].id));
+  }, [accounts]);
+
+  const li = realAccounts.find((a) => a.id === selectedAccountId) ?? realAccounts[0] ?? null;
 
   const oauthAvatar =
     (user.user_metadata?.avatar_url as string | undefined) ??
@@ -248,6 +262,7 @@ function CreatePage() {
             status: "draft",
             scheduled_at: null,
             ai_generated: aiUsed,
+            social_account_id: selectedAccountId,
           },
         });
         return "draft" as const;
@@ -268,6 +283,7 @@ function CreatePage() {
               auto_tone: tone,
               auto_audience: audience,
               auto_length: length,
+              social_account_id: selectedAccountId,
             },
           });
           return "auto" as const;
@@ -280,6 +296,7 @@ function CreatePage() {
             status: "scheduled",
             scheduled_at: iso,
             ai_generated: aiUsed,
+            social_account_id: selectedAccountId,
           },
         });
         return "scheduled" as const;
@@ -294,6 +311,7 @@ function CreatePage() {
           status: "draft",
           scheduled_at: null,
           ai_generated: aiUsed,
+          social_account_id: selectedAccountId,
         },
       });
       await publishNow({ data: { id: post.id } });
@@ -390,6 +408,38 @@ function CreatePage() {
               ]}
             />
 
+            {/* Account picker — only when more than one LinkedIn account is connected. */}
+            {realAccounts.length > 1 && (
+              <div className="rounded-2xl border border-border-subtle bg-surface p-4 sm:p-5">
+                <div className="mb-2.5 flex items-center gap-2">
+                  <span className="flex size-7 items-center justify-center rounded-lg bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20">
+                    <Linkedin className="size-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold leading-none">Publishing from</p>
+                    <p className="mt-1 text-[11px] text-text-muted">
+                      Choose which connected account this post goes to.
+                    </p>
+                  </div>
+                </div>
+                <Select
+                  value={selectedAccountId ?? undefined}
+                  onValueChange={(v) => setSelectedAccountId(v)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select an account" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {realAccounts.map((a) => (
+                      <SelectItem key={a.id} value={a.id}>
+                        {a.display_name ?? a.platform_user_id ?? "LinkedIn account"}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
             {assist === "ai" && (
               <div className="group relative overflow-hidden rounded-2xl border border-accent-indigo/30 bg-gradient-to-br from-accent-indigo/15 via-surface to-surface p-5 sm:p-6">
                 <div
@@ -418,46 +468,46 @@ function CreatePage() {
                     />
                   </div>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                <Field label="Tone">
-                  <Select value={tone} onValueChange={(v) => setTone(v as Tone)}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="professional">Professional</SelectItem>
-                      <SelectItem value="thought-leadership">Thought Leader</SelectItem>
-                      <SelectItem value="educational">Educational</SelectItem>
-                      <SelectItem value="friendly">Friendly</SelectItem>
-                      <SelectItem value="corporate">Corporate</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field label="Length">
-                  <Select value={length} onValueChange={(v) => setLength(v as Length)}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="short">Short</SelectItem>
-                      <SelectItem value="medium">Medium</SelectItem>
-                      <SelectItem value="long">Long</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
-                <Field label="Audience">
-                  <Select value={audience} onValueChange={(v) => setAudience(v as Audience)}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="general">General</SelectItem>
-                      <SelectItem value="developers">Developers</SelectItem>
-                      <SelectItem value="recruiters">Recruiters</SelectItem>
-                      <SelectItem value="founders">Founders</SelectItem>
-                      <SelectItem value="marketers">Marketers</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </Field>
+                    <Field label="Tone">
+                      <Select value={tone} onValueChange={(v) => setTone(v as Tone)}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="professional">Professional</SelectItem>
+                          <SelectItem value="thought-leadership">Thought Leader</SelectItem>
+                          <SelectItem value="educational">Educational</SelectItem>
+                          <SelectItem value="friendly">Friendly</SelectItem>
+                          <SelectItem value="corporate">Corporate</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                    <Field label="Length">
+                      <Select value={length} onValueChange={(v) => setLength(v as Length)}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="short">Short</SelectItem>
+                          <SelectItem value="medium">Medium</SelectItem>
+                          <SelectItem value="long">Long</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                    <Field label="Audience">
+                      <Select value={audience} onValueChange={(v) => setAudience(v as Audience)}>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="general">General</SelectItem>
+                          <SelectItem value="developers">Developers</SelectItem>
+                          <SelectItem value="recruiters">Recruiters</SelectItem>
+                          <SelectItem value="founders">Founders</SelectItem>
+                          <SelectItem value="marketers">Marketers</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Field>
                   </div>
                   <Button
                     onClick={() => generateMut.mutate()}
@@ -469,7 +519,11 @@ function CreatePage() {
                     ) : (
                       <Sparkles className="size-4" />
                     )}
-                    {generateMut.isPending ? "Generating…" : content ? "Regenerate" : "Generate post"}
+                    {generateMut.isPending
+                      ? "Generating…"
+                      : content
+                        ? "Regenerate"
+                        : "Generate post"}
                   </Button>
                 </div>
               </div>
@@ -481,139 +535,143 @@ function CreatePage() {
                 <span className="text-[11px] font-bold uppercase tracking-widest text-text-muted">
                   Body
                 </span>
-              <span
-                className={cn(
-                  "text-xs",
-                  content.length > 3000 ? "text-accent-rose" : "text-text-muted",
-                )}
-              >
-                {content.length} / 3000
-              </span>
-            </div>
-            <Textarea
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="Share an insight, a story, a lesson…"
-              className="min-h-[200px] text-[15px] leading-relaxed"
-              maxLength={3000}
-            />
-            <div className="space-y-2">
-              <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-text-muted">
-                <Hash className="size-3.5 text-accent-indigo" /> Hashtags
-              </span>
-              {hashtags.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {hashtags.map((h) => (
-                    <span
-                      key={h}
-                      className="inline-flex items-center gap-1 rounded-full bg-accent-indigo/15 px-2.5 py-0.5 text-xs font-medium text-accent-indigo"
-                    >
-                      {h.startsWith("#") ? h : `#${h}`}
-                      <button
-                        type="button"
-                        onClick={() => setHashtags((t) => t.filter((x) => x !== h))}
-                        aria-label="Remove tag"
+                <span
+                  className={cn(
+                    "text-xs",
+                    content.length > 3000 ? "text-accent-rose" : "text-text-muted",
+                  )}
+                >
+                  {content.length} / 3000
+                </span>
+              </div>
+              <Textarea
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                placeholder="Share an insight, a story, a lesson…"
+                className="min-h-[200px] text-[15px] leading-relaxed"
+                maxLength={3000}
+              />
+              <div className="space-y-2">
+                <span className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-text-muted">
+                  <Hash className="size-3.5 text-accent-indigo" /> Hashtags
+                </span>
+                {hashtags.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {hashtags.map((h) => (
+                      <span
+                        key={h}
+                        className="inline-flex items-center gap-1 rounded-full bg-accent-indigo/15 px-2.5 py-0.5 text-xs font-medium text-accent-indigo"
                       >
-                        <X className="size-3" />
+                        {h.startsWith("#") ? h : `#${h}`}
+                        <button
+                          type="button"
+                          onClick={() => setHashtags((t) => t.filter((x) => x !== h))}
+                          aria-label="Remove tag"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <div className="flex gap-2">
+                  <Input
+                    value={tagInput}
+                    onChange={(e) => setTagInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === ",") {
+                        e.preventDefault();
+                        addTag(tagInput);
+                      } else if (e.key === "Backspace" && !tagInput && hashtags.length) {
+                        setHashtags((t) => t.slice(0, -1));
+                      }
+                    }}
+                    placeholder="Add a hashtag…"
+                    className="h-8 text-xs"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 shrink-0"
+                    onClick={() => addTag(tagInput)}
+                    disabled={!tagInput.trim() || hashtags.length >= 20}
+                  >
+                    <Plus className="size-3.5" /> Add
+                  </Button>
+                </div>
+              </div>
+            </Card>
+
+            {/* media */}
+            <Card
+              icon={ImageIcon}
+              title="Media"
+              badge={<span className="text-[11px] font-normal text-text-muted">optional</span>}
+            >
+              <MediaUploader
+                userId={user.id}
+                value={media}
+                onChange={setMedia}
+                disabled={submitMut.isPending}
+              />
+            </Card>
+
+            {/* schedule */}
+            <Card icon={CalendarClock} title="When to post">
+              <Segmented
+                value={schedMode}
+                onChange={(v) => setSchedMode(v as SchedMode)}
+                options={[
+                  { value: "now", label: "Post now", icon: Send },
+                  { value: "schedule", label: "Schedule", icon: CalendarClock },
+                  { value: "draft", label: "Draft", icon: FileEdit },
+                ]}
+              />
+
+              {schedMode === "schedule" && (
+                <div className="space-y-3">
+                  <Input
+                    type="datetime-local"
+                    value={scheduledAt}
+                    min={toLocalInput(new Date())}
+                    onChange={(e) => setScheduledAt(e.target.value)}
+                  />
+                  <div className="flex flex-wrap gap-2">
+                    {presets.map((p) => (
+                      <button
+                        key={p.label}
+                        onClick={() => setScheduledAt(toLocalInput(p.date))}
+                        className="rounded-full border border-border-subtle px-3 py-1 text-xs text-text-muted transition-colors hover:border-accent-indigo/50 hover:text-foreground"
+                      >
+                        {p.label}
                       </button>
-                    </span>
-                  ))}
+                    ))}
+                  </div>
+                  {!editingId && (
+                    <label className="flex items-start gap-3 rounded-lg border border-dashed border-accent-indigo/30 bg-accent-indigo/5 p-3">
+                      <Switch
+                        checked={autoWrite}
+                        onCheckedChange={setAutoWrite}
+                        className="mt-0.5"
+                      />
+                      <span className="text-sm">
+                        <span className="font-medium">Let AI write it when it posts</span>
+                        <span className="block text-xs text-text-muted">
+                          Leave content empty — AI writes a fresh post from your topic at the
+                          scheduled moment.
+                        </span>
+                      </span>
+                    </label>
+                  )}
                 </div>
               )}
-              <div className="flex gap-2">
-                <Input
-                  value={tagInput}
-                  onChange={(e) => setTagInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === ",") {
-                      e.preventDefault();
-                      addTag(tagInput);
-                    } else if (e.key === "Backspace" && !tagInput && hashtags.length) {
-                      setHashtags((t) => t.slice(0, -1));
-                    }
-                  }}
-                  placeholder="Add a hashtag…"
-                  className="h-8 text-xs"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 shrink-0"
-                  onClick={() => addTag(tagInput)}
-                  disabled={!tagInput.trim() || hashtags.length >= 20}
-                >
-                  <Plus className="size-3.5" /> Add
-                </Button>
-              </div>
-            </div>
-          </Card>
-
-          {/* media */}
-          <Card
-            icon={ImageIcon}
-            title="Media"
-            badge={<span className="text-[11px] font-normal text-text-muted">optional</span>}
-          >
-            <MediaUploader
-              userId={user.id}
-              value={media}
-              onChange={setMedia}
-              disabled={submitMut.isPending}
-            />
-          </Card>
-
-          {/* schedule */}
-          <Card icon={CalendarClock} title="When to post">
-            <Segmented
-              value={schedMode}
-              onChange={(v) => setSchedMode(v as SchedMode)}
-              options={[
-                { value: "now", label: "Post now", icon: Send },
-                { value: "schedule", label: "Schedule", icon: CalendarClock },
-                { value: "draft", label: "Draft", icon: FileEdit },
-              ]}
-            />
-
-            {schedMode === "schedule" && (
-              <div className="space-y-3">
-                <Input
-                  type="datetime-local"
-                  value={scheduledAt}
-                  min={toLocalInput(new Date())}
-                  onChange={(e) => setScheduledAt(e.target.value)}
-                />
-                <div className="flex flex-wrap gap-2">
-                  {presets.map((p) => (
-                    <button
-                      key={p.label}
-                      onClick={() => setScheduledAt(toLocalInput(p.date))}
-                      className="rounded-full border border-border-subtle px-3 py-1 text-xs text-text-muted transition-colors hover:border-accent-indigo/50 hover:text-foreground"
-                    >
-                      {p.label}
-                    </button>
-                  ))}
-                </div>
-                {!editingId && (
-                  <label className="flex items-start gap-3 rounded-lg border border-dashed border-accent-indigo/30 bg-accent-indigo/5 p-3">
-                    <Switch checked={autoWrite} onCheckedChange={setAutoWrite} className="mt-0.5" />
-                    <span className="text-sm">
-                      <span className="font-medium">Let AI write it when it posts</span>
-                      <span className="block text-xs text-text-muted">
-                        Leave content empty — AI writes a fresh post from your topic at the
-                        scheduled moment.
-                      </span>
-                    </span>
-                  </label>
-                )}
-              </div>
-            )}
-            {schedMode === "now" && (
-              <p className="text-xs text-text-muted">
-                Publishes immediately to your connected LinkedIn account.
-              </p>
-            )}
-          </Card>
+              {schedMode === "now" && (
+                <p className="text-xs text-text-muted">
+                  Publishes immediately to your connected LinkedIn account.
+                </p>
+              )}
+            </Card>
 
             <Button
               size="lg"

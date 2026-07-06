@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { canonical } from "../lib/seo";
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { Reveal } from "@/components/marketing/reveal";
+import { MarketingHeader, MarketingFooter } from "@/components/marketing/site-chrome";
 import { Button } from "@/components/ui/button";
 import {
   Sparkles,
@@ -14,56 +14,6 @@ import {
   PenLine,
   Send,
 } from "lucide-react";
-
-function useIsAuthed() {
-  const [authed, setAuthed] = useState<boolean | null>(null);
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setAuthed(!!data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setAuthed(!!s));
-    return () => sub.subscription.unsubscribe();
-  }, []);
-  return authed;
-}
-
-/** Fades + slides its children in when scrolled into view. */
-function Reveal({
-  children,
-  className,
-  delay = 0,
-}: {
-  children: ReactNode;
-  className?: string;
-  delay?: number;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [shown, setShown] = useState(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries[0]?.isIntersecting) {
-          setShown(true);
-          observer.disconnect();
-        }
-      },
-      { threshold: 0.15, rootMargin: "0px 0px -10% 0px" },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div
-      ref={ref}
-      className={`pb-reveal ${shown ? "pb-reveal-in" : ""} ${className ?? ""}`}
-      style={delay ? { transitionDelay: `${delay}ms` } : undefined}
-    >
-      {children}
-    </div>
-  );
-}
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -89,63 +39,14 @@ export const Route = createFileRoute("/")({
 function Landing() {
   return (
     <div className="min-h-screen overflow-x-clip bg-canvas text-foreground">
-      <Header />
+      <MarketingHeader />
       <Hero />
       <TrustStrip />
       <Features />
       <HowItWorks />
       <Pricing />
       <CtaBand />
-      <Footer />
-    </div>
-  );
-}
-
-function Header() {
-  return (
-    <header className="sticky top-0 z-30 border-b border-border-subtle bg-canvas/80 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-        <Link to="/" className="flex items-center gap-2">
-          <img src="/logo.png" alt="Postbird" className="h-8 w-auto" />
-        </Link>
-        <nav className="hidden items-center gap-8 text-sm text-muted-foreground md:flex">
-          <a href="#features" className="transition-colors hover:text-foreground">
-            Features
-          </a>
-          <a href="#how" className="transition-colors hover:text-foreground">
-            How it works
-          </a>
-          <a href="#pricing" className="transition-colors hover:text-foreground">
-            Pricing
-          </a>
-        </nav>
-        <HeaderAuth />
-      </div>
-    </header>
-  );
-}
-
-function HeaderAuth() {
-  const authed = useIsAuthed();
-  if (authed) {
-    return (
-      <div className="flex items-center gap-2">
-        <Button asChild size="sm">
-          <Link to="/dashboard">Dashboard</Link>
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <div className="flex items-center gap-2">
-      <Button asChild variant="ghost" size="sm">
-        <Link to="/auth">Sign in</Link>
-      </Button>
-      <Button asChild size="sm" className="shadow-lg shadow-accent-indigo/30">
-        <Link to="/auth" search={{ mode: "signup" }}>
-          Start free
-        </Link>
-      </Button>
+      <MarketingFooter />
     </div>
   );
 }
@@ -464,47 +365,51 @@ function Pricing() {
           <h2 className="mx-auto mt-2 max-w-2xl text-3xl font-bold tracking-tight md:text-4xl">
             Simple plans that grow with you
           </h2>
+          <p className="mx-auto mt-3 inline-flex items-center gap-1.5 rounded-full border border-accent-emerald/20 bg-accent-emerald/[0.06] px-3 py-1 text-xs font-medium text-accent-emerald">
+            <Check className="size-3.5" />
+            14-day money-back guarantee on all paid plans
+          </p>
         </Reveal>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
           {plans.map((plan, i) => (
             <Reveal key={plan.name} delay={i * 100} className="h-full">
-            <div
-              className={`pb-border-glow group relative flex h-full flex-col rounded-2xl border p-6 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl ${
-                plan.highlight
-                  ? "border-accent-indigo bg-surface shadow-lg shadow-accent-indigo/20 hover:shadow-accent-indigo/30"
-                  : "border-border-subtle bg-surface hover:border-accent-indigo/50"
-              }`}
-            >
-              {plan.highlight && (
-                <span className="absolute -top-3 right-6 rounded-full bg-accent-indigo px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-white">
-                  Popular
-                </span>
-              )}
-              <h3 className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">
-                {plan.name}
-              </h3>
-              <div className="mt-4 flex items-baseline gap-2">
-                <span className="text-4xl font-bold tracking-tight">{plan.price}</span>
-                <span className="text-sm text-muted-foreground">{plan.cadence}</span>
-              </div>
-              <ul className="mt-6 flex-1 space-y-2.5">
-                {plan.features.map((f) => (
-                  <li key={f} className="flex items-start gap-2 text-sm">
-                    <Check className="mt-0.5 size-4 shrink-0 text-accent-emerald" />
-                    <span className="text-muted-foreground">{f}</span>
-                  </li>
-                ))}
-              </ul>
-              <Button
-                asChild
-                className={`mt-8 w-full ${plan.highlight ? "pb-shimmer" : ""}`}
-                variant={plan.highlight ? "default" : "outline"}
+              <div
+                className={`pb-border-glow group relative flex h-full flex-col rounded-2xl border p-6 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl ${
+                  plan.highlight
+                    ? "border-accent-indigo bg-surface shadow-lg shadow-accent-indigo/20 hover:shadow-accent-indigo/30"
+                    : "border-border-subtle bg-surface hover:border-accent-indigo/50"
+                }`}
               >
-                <Link to="/auth" search={{ mode: "signup" }}>
-                  {plan.cta}
-                </Link>
-              </Button>
-            </div>
+                {plan.highlight && (
+                  <span className="absolute -top-3 right-6 rounded-full bg-accent-indigo px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-white">
+                    Popular
+                  </span>
+                )}
+                <h3 className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">
+                  {plan.name}
+                </h3>
+                <div className="mt-4 flex items-baseline gap-2">
+                  <span className="text-4xl font-bold tracking-tight">{plan.price}</span>
+                  <span className="text-sm text-muted-foreground">{plan.cadence}</span>
+                </div>
+                <ul className="mt-6 flex-1 space-y-2.5">
+                  {plan.features.map((f) => (
+                    <li key={f} className="flex items-start gap-2 text-sm">
+                      <Check className="mt-0.5 size-4 shrink-0 text-accent-emerald" />
+                      <span className="text-muted-foreground">{f}</span>
+                    </li>
+                  ))}
+                </ul>
+                <Button
+                  asChild
+                  className={`mt-8 w-full ${plan.highlight ? "pb-shimmer" : ""}`}
+                  variant={plan.highlight ? "default" : "outline"}
+                >
+                  <Link to="/auth" search={{ mode: "signup" }}>
+                    {plan.cta}
+                  </Link>
+                </Button>
+              </div>
             </Reveal>
           ))}
         </div>
@@ -543,24 +448,5 @@ function CtaBand() {
         </div>
       </Reveal>
     </section>
-  );
-}
-
-function Footer() {
-  return (
-    <footer className="border-t border-border-subtle py-10">
-      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 text-xs text-muted-foreground md:flex-row">
-        <p>© {new Date().getFullYear()} Postbird. Schedule. Automate. Grow.</p>
-        <div className="flex items-center gap-6">
-          <Link to="/privacy" className="hover:text-foreground">
-            Privacy
-          </Link>
-          <Link to="/terms" className="hover:text-foreground">
-            Terms
-          </Link>
-          <span className="hidden sm:inline">Made for serious creators on LinkedIn.</span>
-        </div>
-      </div>
-    </footer>
   );
 }
