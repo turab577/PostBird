@@ -14,9 +14,28 @@ import {
   SelectItem,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Send, CheckCircle2, Loader2 } from "lucide-react";
+import { Send, CheckCircle2, Loader2, ImagePlus, X, Paperclip } from "lucide-react";
 
 type Topic = "general" | "billing" | "refund" | "technical" | "partnership" | "other";
+
+type Proof = { filename: string; contentType: string; contentBase64: string; previewUrl: string };
+
+const MAX_FILES = 1;
+const MAX_FILE_BYTES = 3 * 1024 * 1024; // 3 MB per image
+const ALLOWED_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+
+/** Read a File into base64 (without the data: URI prefix). */
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result);
+      resolve(result.slice(result.indexOf(",") + 1));
+    };
+    reader.onerror = () => reject(new Error("Could not read file"));
+    reader.readAsDataURL(file);
+  });
+}
 
 const TOPIC_OPTIONS: { value: Topic; label: string }[] = [
   { value: "general", label: "General enquiry" },
@@ -41,10 +60,55 @@ export function SupportForm({
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [orderId, setOrderId] = useState("");
+  const [proofs, setProofs] = useState<Proof[]>([]);
   const [company, setCompany] = useState(""); // honeypot
   const [done, setDone] = useState(false);
 
   const needsOrder = topic === "refund" || topic === "billing";
+  const isRefund = topic === "refund";
+  const showProof = topic === "refund" || topic === "billing";
+
+  async function onPickFiles(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = ""; // allow re-picking the same file
+    if (!files.length) return;
+
+    const next: Proof[] = [];
+    for (const file of files) {
+      if (proofs.length + next.length >= MAX_FILES) {
+        toast.error(MAX_FILES === 1 ? "You can attach one image" : `You can attach up to ${MAX_FILES} images`);
+        break;
+      }
+      if (!ALLOWED_TYPES.includes(file.type)) {
+        toast.error("Use a PNG, JPG, WebP, or GIF image");
+        continue;
+      }
+      if (file.size > MAX_FILE_BYTES) {
+        toast.error(`${file.name} is over 3 MB`);
+        continue;
+      }
+      try {
+        const contentBase64 = await fileToBase64(file);
+        next.push({
+          filename: file.name,
+          contentType: file.type,
+          contentBase64,
+          previewUrl: URL.createObjectURL(file),
+        });
+      } catch {
+        toast.error(`Could not read ${file.name}`);
+      }
+    }
+    if (next.length) setProofs((prev) => [...prev, ...next]);
+  }
+
+  function removeProof(idx: number) {
+    setProofs((prev) => {
+      const target = prev[idx];
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((_, i) => i !== idx);
+    });
+  }
 
   const mut = useMutation({
     mutationFn: () =>
@@ -56,6 +120,11 @@ export function SupportForm({
           subject: subject.trim(),
           message: message.trim(),
           orderId: orderId.trim(),
+          attachments: proofs.map(({ filename, contentType, contentBase64 }) => ({
+            filename,
+            contentType,
+            contentBase64,
+          })),
           source,
           company,
         },
@@ -74,7 +143,9 @@ export function SupportForm({
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
       return toast.error("Please enter a valid email");
     if (!subject.trim()) return toast.error("Please add a subject");
-    if (message.trim().length < 10) return toast.error("Please add a few more details");
+    if (message.trim().length < 5) return toast.error("Please add a few more details");
+    if (isRefund && proofs.length === 0)
+      return toast.error("Please attach a screenshot of your subscription as proof");
     mut.mutate();
   }
 
@@ -97,6 +168,8 @@ export function SupportForm({
             setSubject("");
             setMessage("");
             setOrderId("");
+            proofs.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+            setProofs([]);
           }}
         >
           Send another message
@@ -182,6 +255,56 @@ export function SupportForm({
             <p className="text-xs text-muted-foreground">
               Including this helps us find your payment faster.
             </p>
+          </div>
+        )}
+
+        {showProof && (
+          <div className="space-y-2 duration-200 animate-in fade-in-0 slide-in-from-top-1">
+            <Label className="flex items-center gap-1.5">
+              <Paperclip className="size-3.5" />
+              Proof of subscription{" "}
+              {isRefund ? (
+                <span className="font-normal text-accent-rose">(required)</span>
+              ) : (
+                <span className="font-normal text-muted-foreground">(optional)</span>
+              )}
+            </Label>
+            <p className="text-xs text-muted-foreground">
+              Attach one screenshot of your subscription or payment (e.g. your Paddle receipt). PNG,
+              JPG, WebP or GIF, up to 3&nbsp;MB.
+            </p>
+
+            <div className="flex flex-wrap gap-3">
+              {proofs.map((p, i) => (
+                <div
+                  key={p.previewUrl}
+                  className="group relative size-24 overflow-hidden rounded-xl border border-border-subtle bg-canvas"
+                >
+                  <img src={p.previewUrl} alt={p.filename} className="size-full object-cover" />
+                  <button
+                    type="button"
+                    onClick={() => removeProof(i)}
+                    className="absolute right-1 top-1 flex size-6 items-center justify-center rounded-md bg-black/60 text-white opacity-0 backdrop-blur transition-opacity hover:bg-black/80 group-hover:opacity-100"
+                    aria-label={`Remove ${p.filename}`}
+                  >
+                    <X className="size-3.5" />
+                  </button>
+                </div>
+              ))}
+
+              {proofs.length < MAX_FILES && (
+                <label className="flex size-24 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-border-subtle bg-canvas/40 text-muted-foreground transition-colors hover:border-accent-indigo/50 hover:text-foreground">
+                  <ImagePlus className="size-5" />
+                  <span className="text-[11px] font-medium">Add image</span>
+                  <input
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif"
+                    className="hidden"
+                    onChange={onPickFiles}
+                  />
+                </label>
+              )}
+            </div>
           </div>
         )}
 

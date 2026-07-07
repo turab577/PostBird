@@ -27,6 +27,13 @@ export function isEmailConfigured() {
   return Boolean(host && user && pass && to);
 }
 
+export type MailAttachment = {
+  filename: string;
+  /** Base64-encoded file contents (no data: URI prefix). */
+  contentBase64: string;
+  contentType: string;
+};
+
 export type SendArgs = {
   subject: string;
   /** Plain-text body (always sent). */
@@ -37,6 +44,8 @@ export type SendArgs = {
   replyTo?: string;
   /** Override the destination (defaults to SUPPORT_TO_EMAIL). */
   to?: string;
+  /** File attachments (e.g. refund proof screenshots). */
+  attachments?: MailAttachment[];
 };
 
 /**
@@ -69,6 +78,11 @@ export async function sendMail(args: SendArgs): Promise<void> {
     text: args.text,
     html: args.html,
     replyTo: args.replyTo,
+    attachments: args.attachments?.map((a) => ({
+      filename: a.filename,
+      content: Buffer.from(a.contentBase64, "base64"),
+      contentType: a.contentType,
+    })),
   });
 }
 
