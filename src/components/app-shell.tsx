@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/sheet";
 import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
+import { useConfirm } from "@/components/confirm-modal";
 
 type NavItem = { to: string; icon: typeof LayoutDashboard; label: string };
 type NavGroup = { heading: string; items: NavItem[] };
@@ -67,6 +68,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const confirm = useConfirm();
   // User already validated in the /_authenticated beforeLoad — reuse it, no extra getUser() round-trips.
   const { user } = useRouteContext({ from: "/_authenticated" });
 
@@ -135,9 +137,19 @@ export function AppShell({ children }: { children: ReactNode }) {
   });
 
   async function handleSignOut() {
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    await supabase.auth.signOut();
+    const ok = await confirm({
+      title: "Log out?",
+      description: "You'll need to sign in again to get back to your dashboard.",
+      confirmLabel: "Log out",
+      cancelLabel: "Stay signed in",
+      icon: LogOut,
+      onConfirm: async () => {
+        await queryClient.cancelQueries();
+        queryClient.clear();
+        await supabase.auth.signOut();
+      },
+    });
+    if (!ok) return;
     toast.success("Signed out");
     navigate({ to: "/auth", replace: true });
   }
@@ -190,7 +202,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                       <item.icon
                         className={
                           "size-[18px] shrink-0 transition-colors " +
-                          (active ? "text-accent-indigo" : "text-text-muted group-hover:text-foreground")
+                          (active
+                            ? "text-accent-indigo"
+                            : "text-text-muted group-hover:text-foreground")
                         }
                       />
                       {item.label}
@@ -228,7 +242,8 @@ export function AppShell({ children }: { children: ReactNode }) {
                 Unlimited posts, Auto Loop &amp; AI.
               </p>
               <span className="relative mt-3 inline-flex items-center gap-1 text-xs font-semibold text-accent-indigo">
-                View plans <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
+                View plans{" "}
+                <ChevronRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
               </span>
             </Link>
           )}
@@ -300,7 +315,12 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
 
       {/* Mobile bottom navigation — replaces the hidden sidebar on small screens. */}
-      <MobileBottomNav pathname={pathname} planLabel={planLabel} isPro={isPro} onSignOut={handleSignOut} />
+      <MobileBottomNav
+        pathname={pathname}
+        planLabel={planLabel}
+        isPro={isPro}
+        onSignOut={handleSignOut}
+      />
     </div>
   );
 }

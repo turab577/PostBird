@@ -17,7 +17,7 @@ const CONTACT_EMAIL = "appdev.kodxsystem@gmail.com";
 
 function TermsPage() {
   return (
-    <LegalLayout title="Terms & Conditions" updated="June 11, 2026">
+    <LegalLayout title="Terms & Conditions" updated="July 8, 2026">
       <Section heading="1. Agreement">
         <P>
           These Terms &amp; Conditions (“Terms”) govern your access to and use of Postbird (the
@@ -70,6 +70,23 @@ function TermsPage() {
           or yearly); prices may change with notice. Plan limits (such as the Free plan’s
           3-scheduled-post and 5-AI-generations-per-day caps, and Pro-only Auto Loop) are enforced
           by the Service.
+        </P>
+        <P>
+          <strong>Refunds and the 3-day money-back guarantee.</strong> Every paid plan includes a
+          3-day money-back guarantee. You may request a full refund of your most recent payment
+          within <strong>3 days</strong> of that payment from the Billing page, which sends your
+          request to our team.{" "}
+          <strong>
+            After 3 days have passed, that payment is final and non-refundable — no refunds, partial
+            refunds, or credits are provided for that billing term, including for unused time.
+          </strong>{" "}
+          Each renewal begins a new 3-day window for that term’s payment. After the window closes
+          you may still cancel to prevent future renewals; you keep Pro access until the end of the
+          current paid term, but no refund is issued. Full details are in our{" "}
+          <a className="text-accent-indigo hover:underline" href="/refund">
+            Refund Policy
+          </a>
+          .
         </P>
       </Section>
 

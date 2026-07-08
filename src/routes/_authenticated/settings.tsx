@@ -25,16 +25,7 @@ import { Label } from "@/components/ui/label";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { PageHeader } from "@/components/page-header";
-import {
-  AlertDialog,
-  AlertDialogTrigger,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogFooter,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogCancel,
-} from "@/components/ui/alert-dialog";
+import { useConfirm } from "@/components/confirm-modal";
 import {
   Dialog,
   DialogTrigger,
@@ -606,6 +597,7 @@ function LinkedInCard({ userId }: { userId: string }) {
   const { linkedin: linkedinResult, reason } = useSearch({ from: "/_authenticated/settings" });
   const startAuth = useServerFn(startLinkedInAuth);
   const disconnect = useServerFn(disconnectLinkedIn);
+  const confirm = useConfirm();
 
   const { data: accounts } = useQuery({
     queryKey: ["linkedin-accounts", userId],
@@ -666,6 +658,22 @@ function LinkedInCard({ userId }: { userId: string }) {
     },
     onError: (e: Error) => toast.error(e.message),
   });
+
+  function confirmDisconnect(account: { id: string; label: string }) {
+    void confirm({
+      title: "Disconnect this account?",
+      description: (
+        <>
+          Postbird will stop publishing to <strong>{account.label}</strong>. Any scheduled posts for
+          this account won&apos;t go out until you reconnect it.
+        </>
+      ),
+      confirmLabel: "Disconnect",
+      tone: "danger",
+      icon: Linkedin,
+      onConfirm: () => disconnectMut.mutateAsync(account.id),
+    });
+  }
 
   return (
     <>
@@ -732,7 +740,12 @@ function LinkedInCard({ userId }: { userId: string }) {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => disconnectMut.mutate(a.id)}
+                      onClick={() =>
+                        confirmDisconnect({
+                          id: a.id,
+                          label: a.display_name ?? a.platform_user_id ?? "this LinkedIn account",
+                        })
+                      }
                       disabled={disconnectMut.isPending}
                     >
                       Disconnect
@@ -804,21 +817,33 @@ function DangerZone() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const del = useServerFn(deleteAccount);
-  const [password, setPassword] = useState("");
-  const [open, setOpen] = useState(false);
+  const confirm = useConfirm();
 
-  const mut = useMutation({
-    mutationFn: () => del({ data: { current_password: password } }),
-    onSuccess: async () => {
-      toast.success("Account deleted");
-      setOpen(false);
-      await qc.cancelQueries();
-      qc.clear();
-      await supabase.auth.signOut();
-      navigate({ to: "/auth", replace: true });
-    },
-    onError: (err: unknown) => toast.error(err instanceof Error ? err.message : "Deletion failed"),
-  });
+  async function handleDelete() {
+    const ok = await confirm({
+      title: "Delete your account?",
+      description:
+        "This permanently removes your profile, posts, schedules, and connected accounts. This can't be undone.",
+      confirmLabel: "Permanently delete",
+      tone: "danger",
+      icon: Trash2,
+      input: {
+        type: "password",
+        label: "Enter your password to confirm",
+        placeholder: "••••••••",
+        autoComplete: "current-password",
+      },
+      onConfirm: async (password) => {
+        await del({ data: { current_password: password } });
+      },
+    });
+    if (!ok) return;
+    toast.success("Account deleted");
+    await qc.cancelQueries();
+    qc.clear();
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
 
   return (
     <div className="group relative overflow-hidden rounded-2xl border border-accent-rose/30 bg-gradient-to-br from-accent-rose/[0.06] via-surface to-surface">
@@ -839,46 +864,9 @@ function DangerZone() {
           </div>
         </div>
         <div className="p-5 sm:p-6">
-          <AlertDialog
-            open={open}
-            onOpenChange={(o) => {
-              setOpen(o);
-              if (!o) setPassword("");
-            }}
-          >
-            <AlertDialogTrigger asChild>
-              <Button variant="destructive">Delete my account</Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Delete your account?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  This permanently removes your profile, posts, schedules, and connected accounts.
-                  Enter your password to confirm.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <div className="space-y-1.5">
-                <Label htmlFor="del-password">Password</Label>
-                <PasswordInput
-                  id="del-password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                />
-              </div>
-              <AlertDialogFooter>
-                <AlertDialogCancel disabled={mut.isPending}>Cancel</AlertDialogCancel>
-                <Button
-                  variant="destructive"
-                  disabled={!password || mut.isPending}
-                  onClick={() => mut.mutate()}
-                >
-                  {mut.isPending ? "Deleting..." : "Permanently delete"}
-                </Button>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <Button variant="destructive" onClick={handleDelete}>
+            Delete my account
+          </Button>
         </div>
       </div>
     </div>

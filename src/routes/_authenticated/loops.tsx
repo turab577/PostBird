@@ -1,5 +1,5 @@
 import { createFileRoute, useRouteContext, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,10 +28,12 @@ import {
   Wand2,
   Tags,
   Copy,
+  Linkedin,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { PageHeader } from "@/components/page-header";
+import { useConfirm } from "@/components/confirm-modal";
 
 export const Route = createFileRoute("/_authenticated/loops")({
   head: () => ({ meta: [{ title: "Auto Loop — Postbird" }] }),
@@ -49,6 +51,7 @@ function cadenceText(count: number, unit: string) {
 
 function LoopsPage() {
   const qc = useQueryClient();
+  const confirm = useConfirm();
   const listFn = useServerFn(listLoops);
   const createFn = useServerFn(createLoop);
   const updateFn = useServerFn(updateLoop);
@@ -93,6 +96,32 @@ function LoopsPage() {
   });
   const isPro = !!sub && sub.plan !== "free";
 
+  // Connected LinkedIn identities. Pro users can have several; when more than one
+  // is connected we let them choose which account this loop publishes from.
+  const { data: accounts } = useQuery({
+    queryKey: ["linkedin-accounts", user.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("social_accounts")
+        .select("id,display_name,avatar_url,is_stub,platform_user_id")
+        .eq("user_id", user.id)
+        .eq("platform", "linkedin")
+        .order("connected_at", { ascending: false });
+      return data ?? [];
+    },
+  });
+  const realAccounts = (accounts ?? []).filter((a) => !a.is_stub);
+
+  const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
+  useEffect(() => {
+    const reals = (accounts ?? []).filter((a) => !a.is_stub);
+    if (reals.length === 0) {
+      setSelectedAccountId(null);
+      return;
+    }
+    setSelectedAccountId((prev) => (prev && reals.some((a) => a.id === prev) ? prev : reals[0].id));
+  }, [accounts]);
+
   const loopsQuery = useQuery({
     queryKey: ["loops"],
     queryFn: () => listFn(),
@@ -111,6 +140,7 @@ function LoopsPage() {
           tone,
           audience,
           length,
+          social_account_id: selectedAccountId,
         },
       }),
     onSuccess: () => {
@@ -138,11 +168,22 @@ function LoopsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  function confirmDeleteLoop(id: string) {
+    void confirm({
+      title: "Delete this loop?",
+      description: "It stops publishing immediately and can't be recovered.",
+      confirmLabel: "Delete loop",
+      tone: "danger",
+      icon: Trash2,
+      onConfirm: () => deleteMut.mutateAsync(id),
+    });
+  }
+
   // Preview lets any user (Free included) see the AI drafts this loop would write,
   // before committing to activation. It's the free "aha" that drives upgrades.
-  const [preview, setPreview] = useState<
-    { topic: string; content: string; hashtags: string[] }[]
-  >([]);
+  const [preview, setPreview] = useState<{ topic: string; content: string; hashtags: string[] }[]>(
+    [],
+  );
   const previewMut = useMutation({
     mutationFn: () => previewFn({ data: { topics, tone, audience, length } }),
     onSuccess: (r) => {
@@ -150,7 +191,9 @@ function LoopsPage() {
       if (r.posts.length === 0) {
         toast.error("Couldn't generate a preview. Try again in a moment.");
       } else if (r.generated < Math.min(r.requested, 3)) {
-        toast.message(`Previewed ${r.generated} post${r.generated === 1 ? "" : "s"} (daily limit).`);
+        toast.message(
+          `Previewed ${r.generated} post${r.generated === 1 ? "" : "s"} (daily limit).`,
+        );
       }
     },
     onError: (e: Error) => toast.error(e.message),
@@ -189,280 +232,304 @@ function LoopsPage() {
 
         {/* Create form — everyone can build & preview; only Pro can activate. */}
         <div className="group relative mb-10 overflow-hidden rounded-2xl border border-border-subtle bg-surface p-5 sm:p-6">
-              <div className="pb-border-glow" />
-              <div className="relative grid gap-5">
-                <div className="flex items-center gap-2.5 border-b border-border-subtle pb-4">
-                  <span className="flex size-8 items-center justify-center rounded-lg bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20">
-                    <Wand2 className="size-4" />
-                  </span>
-                  <div>
-                    <h2 className="text-sm font-semibold leading-none">New automation</h2>
-                    <p className="mt-1 text-[11px] text-text-muted">
-                      Set topics and cadence, then let AI run it.
-                    </p>
-                  </div>
-                </div>
-
-                {!isPro && (
-                  <div className="flex items-start gap-2.5 rounded-xl border border-accent-indigo/20 bg-accent-indigo/[0.05] p-3 text-xs text-text-muted">
-                    <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent-indigo" />
-                    <span>
-                      <span className="font-semibold text-foreground">Preview is free.</span> Generate
-                      sample posts from your topics to see Auto Loop in action. Activating hands-off,
-                      automated publishing is a{" "}
-                      <span className="font-semibold text-accent-indigo">Pro</span> feature.
-                    </span>
-                  </div>
-                )}
-
-                <div>
-                  <Label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-text-muted">
-                    <Hash className="size-3" /> Topics
-                  </Label>
-                  <div className="mt-2 flex gap-2">
-                    <Input
-                      placeholder="Type a topic, press Enter"
-                      value={topicInput}
-                      onChange={(e) => setTopicInput(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          addTopic();
-                        }
-                      }}
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={addTopic}
-                      disabled={!topicInput.trim()}
-                    >
-                      Add
-                    </Button>
-                  </div>
-
-                  {topics.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {topics.map((t, i) => (
-                        <span
-                          key={`${t}-${i}`}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-accent-indigo/30 bg-accent-indigo/[0.06] py-1 pl-3 pr-1.5 text-sm text-accent-indigo transition-colors"
-                        >
-                          {t}
-                          <button
-                            type="button"
-                            onClick={() => removeTopic(i)}
-                            className="grid size-5 place-items-center rounded-full text-accent-indigo/70 transition-colors hover:bg-white/10 hover:text-rose-400"
-                            title="Remove topic"
-                          >
-                            <X className="size-3.5" />
-                          </button>
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <p className="mt-2 text-xs text-text-muted">
-                    <span className="font-semibold tabular-nums text-foreground/80">
-                      {topics.length}
-                    </span>{" "}
-                    topic{topics.length === 1 ? "" : "s"}. Each run AI picks distinct topics (no
-                    repeats) and posts them together.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                  <Field label="How many posts">
-                    <Input
-                      type="number"
-                      min={1}
-                      max={30}
-                      value={count}
-                      onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))}
-                    />
-                  </Field>
-                  <Field label="Per">
-                    <Select value={unit} onValueChange={(v) => setUnit(v as FreqUnit)}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="day">Day</SelectItem>
-                        <SelectItem value="week">Week</SelectItem>
-                        <SelectItem value="month">Month</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field label="Post time">
-                    <Input
-                      type="time"
-                      value={postTime}
-                      onChange={(e) => setPostTime(e.target.value)}
-                    />
-                  </Field>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-                  <Field label="Tone">
-                    <Select value={tone} onValueChange={setTone}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="professional">Professional</SelectItem>
-                        <SelectItem value="thought-leadership">Thought Leader</SelectItem>
-                        <SelectItem value="educational">Educational</SelectItem>
-                        <SelectItem value="friendly">Friendly</SelectItem>
-                        <SelectItem value="corporate">Corporate</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field label="Audience">
-                    <Select value={audience} onValueChange={setAudience}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="general">General</SelectItem>
-                        <SelectItem value="developers">Developers</SelectItem>
-                        <SelectItem value="recruiters">Recruiters</SelectItem>
-                        <SelectItem value="founders">Founders</SelectItem>
-                        <SelectItem value="marketers">Marketers</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                  <Field label="Length">
-                    <Select value={length} onValueChange={setLength}>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="short">Short</SelectItem>
-                        <SelectItem value="medium">Medium</SelectItem>
-                        <SelectItem value="long">Long</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </Field>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
-                  <p className="flex items-center gap-2 text-xs text-text-muted">
-                    <span className="flex size-6 items-center justify-center rounded-md bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20">
-                      <Clock className="size-3" />
-                    </span>
-                    {cadenceText(count, unit)}, all at {postTime} ({BROWSER_TZ}). Then repeats next{" "}
-                    {unit}.
-                  </p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => previewMut.mutate()}
-                      disabled={!canPreview}
-                    >
-                      <Wand2 className="size-4" />
-                      {previewMut.isPending ? "Generating…" : "Preview posts"}
-                    </Button>
-                    {isPro ? (
-                      <Button
-                        onClick={() => createMut.mutate()}
-                        disabled={!canCreate}
-                        className="pb-shimmer shadow-lg shadow-accent-indigo/30"
-                      >
-                        <Sparkles className="size-4" />
-                        {createMut.isPending ? "Starting..." : "Start loop"}
-                      </Button>
-                    ) : (
-                      <Button asChild className="pb-shimmer shadow-lg shadow-accent-indigo/30">
-                        <Link to="/billing">
-                          <Lock className="size-4" /> Upgrade to activate
-                        </Link>
-                      </Button>
-                    )}
-                  </div>
-                </div>
+          <div className="pb-border-glow" />
+          <div className="relative grid gap-5">
+            <div className="flex items-center gap-2.5 border-b border-border-subtle pb-4">
+              <span className="flex size-8 items-center justify-center rounded-lg bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20">
+                <Wand2 className="size-4" />
+              </span>
+              <div>
+                <h2 className="text-sm font-semibold leading-none">New automation</h2>
+                <p className="mt-1 text-[11px] text-text-muted">
+                  Set topics and cadence, then let AI run it.
+                </p>
               </div>
             </div>
 
-            {/* Preview results — the free "aha": AI drafts this loop would write. */}
-            {preview.length > 0 && (
-              <div className="mb-10">
-                <div className="mb-4 flex items-center gap-2.5">
-                  <span className="flex size-8 items-center justify-center rounded-lg bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20">
-                    <Sparkles className="size-4" />
-                  </span>
-                  <div>
-                    <h2 className="text-sm font-semibold leading-none">Preview</h2>
-                    <p className="mt-1 text-[11px] text-text-muted">
-                      Sample posts AI wrote from your topics — a taste of what this loop would
-                      publish.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {preview.map((p, i) => (
-                    <div
-                      key={`${p.topic}-${i}`}
-                      className="group relative flex flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface p-4"
-                    >
-                      <div className="pb-border-glow" />
-                      <div className="relative flex flex-1 flex-col">
-                        <div className="mb-2 flex items-center justify-between gap-2">
-                          <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-accent-indigo/30 bg-accent-indigo/[0.06] px-2.5 py-1 text-[11px] font-semibold text-accent-indigo">
-                            <Hash className="size-3 shrink-0" />
-                            <span className="truncate">{p.topic}</span>
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => copyDraft(p)}
-                            className="grid size-7 shrink-0 place-items-center rounded-lg text-text-muted transition-colors hover:bg-white/5 hover:text-foreground"
-                            title="Copy draft"
-                          >
-                            <Copy className="size-3.5" />
-                          </button>
-                        </div>
-                        <p className="flex-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
-                          {p.content}
-                        </p>
-                        {p.hashtags.length > 0 && (
-                          <p className="mt-3 text-xs font-medium text-accent-indigo/80">
-                            {p.hashtags.join(" ")}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {!isPro && (
-                  <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border border-accent-indigo/30 bg-gradient-to-br from-accent-indigo/15 via-surface to-surface p-5 text-center sm:flex-row sm:justify-between sm:text-left">
-                    <div className="flex items-center gap-3">
-                      <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-indigo/20 text-accent-indigo ring-1 ring-inset ring-accent-indigo/30">
-                        <Repeat className="size-5" />
-                      </span>
-                      <div>
-                        <p className="text-sm font-semibold">Love these? Put them on autopilot.</p>
-                        <p className="text-xs text-text-muted">
-                          Pro publishes fresh posts like these automatically on your cadence — no
-                          manual scheduling.
-                        </p>
-                      </div>
-                    </div>
-                    <Button asChild className="pb-shimmer shrink-0 shadow-lg shadow-accent-indigo/30">
-                      <Link to="/billing">
-                        <Sparkles className="size-4" /> Upgrade to Pro
-                      </Link>
-                    </Button>
-                  </div>
-                )}
+            {!isPro && (
+              <div className="flex items-start gap-2.5 rounded-xl border border-accent-indigo/20 bg-accent-indigo/[0.05] p-3 text-xs text-text-muted">
+                <Sparkles className="mt-0.5 size-3.5 shrink-0 text-accent-indigo" />
+                <span>
+                  <span className="font-semibold text-foreground">Preview is free.</span> Generate
+                  sample posts from your topics to see Auto Loop in action. Activating hands-off,
+                  automated publishing is a{" "}
+                  <span className="font-semibold text-accent-indigo">Pro</span> feature.
+                </span>
               </div>
             )}
 
-            {/* Active loops — Pro only. */}
-            {isPro && (
-              <>
-                <div className="mb-4 flex items-center gap-2.5">
+            {/* Account picker — only when more than one LinkedIn account is connected. */}
+            {realAccounts.length > 1 && (
+              <div>
+                <Label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-text-muted">
+                  <Linkedin className="size-3" /> Publishing from
+                </Label>
+                <div className="mt-2">
+                  <Select
+                    value={selectedAccountId ?? undefined}
+                    onValueChange={(v) => setSelectedAccountId(v)}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select an account" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {realAccounts.map((a) => (
+                        <SelectItem key={a.id} value={a.id}>
+                          {a.display_name ?? a.platform_user_id ?? "LinkedIn account"}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <p className="mt-2 text-xs text-text-muted">
+                  Choose which connected account this loop posts from.
+                </p>
+              </div>
+            )}
+
+            <div>
+              <Label className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-text-muted">
+                <Hash className="size-3" /> Topics
+              </Label>
+              <div className="mt-2 flex gap-2">
+                <Input
+                  placeholder="Type a topic, press Enter"
+                  value={topicInput}
+                  onChange={(e) => setTopicInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addTopic();
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={addTopic}
+                  disabled={!topicInput.trim()}
+                >
+                  Add
+                </Button>
+              </div>
+
+              {topics.length > 0 && (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {topics.map((t, i) => (
+                    <span
+                      key={`${t}-${i}`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-accent-indigo/30 bg-accent-indigo/[0.06] py-1 pl-3 pr-1.5 text-sm text-accent-indigo transition-colors"
+                    >
+                      {t}
+                      <button
+                        type="button"
+                        onClick={() => removeTopic(i)}
+                        className="grid size-5 place-items-center rounded-full text-accent-indigo/70 transition-colors hover:bg-white/10 hover:text-rose-400"
+                        title="Remove topic"
+                      >
+                        <X className="size-3.5" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <p className="mt-2 text-xs text-text-muted">
+                <span className="font-semibold tabular-nums text-foreground/80">
+                  {topics.length}
+                </span>{" "}
+                topic{topics.length === 1 ? "" : "s"}. Each run AI picks distinct topics (no
+                repeats) and posts them together.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <Field label="How many posts">
+                <Input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={count}
+                  onChange={(e) => setCount(Math.max(1, Number(e.target.value) || 1))}
+                />
+              </Field>
+              <Field label="Per">
+                <Select value={unit} onValueChange={(v) => setUnit(v as FreqUnit)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="day">Day</SelectItem>
+                    <SelectItem value="week">Week</SelectItem>
+                    <SelectItem value="month">Month</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Post time">
+                <Input type="time" value={postTime} onChange={(e) => setPostTime(e.target.value)} />
+              </Field>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <Field label="Tone">
+                <Select value={tone} onValueChange={setTone}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="professional">Professional</SelectItem>
+                    <SelectItem value="thought-leadership">Thought Leader</SelectItem>
+                    <SelectItem value="educational">Educational</SelectItem>
+                    <SelectItem value="friendly">Friendly</SelectItem>
+                    <SelectItem value="corporate">Corporate</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Audience">
+                <Select value={audience} onValueChange={setAudience}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="general">General</SelectItem>
+                    <SelectItem value="developers">Developers</SelectItem>
+                    <SelectItem value="recruiters">Recruiters</SelectItem>
+                    <SelectItem value="founders">Founders</SelectItem>
+                    <SelectItem value="marketers">Marketers</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+              <Field label="Length">
+                <Select value={length} onValueChange={setLength}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="short">Short</SelectItem>
+                    <SelectItem value="medium">Medium</SelectItem>
+                    <SelectItem value="long">Long</SelectItem>
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
+              <p className="flex items-center gap-2 text-xs text-text-muted">
+                <span className="flex size-6 items-center justify-center rounded-md bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20">
+                  <Clock className="size-3" />
+                </span>
+                {cadenceText(count, unit)}, all at {postTime} ({BROWSER_TZ}). Then repeats next{" "}
+                {unit}.
+              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => previewMut.mutate()}
+                  disabled={!canPreview}
+                >
+                  <Wand2 className="size-4" />
+                  {previewMut.isPending ? "Generating…" : "Preview posts"}
+                </Button>
+                {isPro ? (
+                  <Button
+                    onClick={() => createMut.mutate()}
+                    disabled={!canCreate}
+                    className="pb-shimmer shadow-lg shadow-accent-indigo/30"
+                  >
+                    <Sparkles className="size-4" />
+                    {createMut.isPending ? "Starting..." : "Start loop"}
+                  </Button>
+                ) : (
+                  <Button asChild className="pb-shimmer shadow-lg shadow-accent-indigo/30">
+                    <Link to="/billing">
+                      <Lock className="size-4" /> Upgrade to activate
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Preview results — the free "aha": AI drafts this loop would write. */}
+        {preview.length > 0 && (
+          <div className="mb-10">
+            <div className="mb-4 flex items-center gap-2.5">
+              <span className="flex size-8 items-center justify-center rounded-lg bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20">
+                <Sparkles className="size-4" />
+              </span>
+              <div>
+                <h2 className="text-sm font-semibold leading-none">Preview</h2>
+                <p className="mt-1 text-[11px] text-text-muted">
+                  Sample posts AI wrote from your topics — a taste of what this loop would publish.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {preview.map((p, i) => (
+                <div
+                  key={`${p.topic}-${i}`}
+                  className="group relative flex flex-col overflow-hidden rounded-2xl border border-border-subtle bg-surface p-4"
+                >
+                  <div className="pb-border-glow" />
+                  <div className="relative flex flex-1 flex-col">
+                    <div className="mb-2 flex items-center justify-between gap-2">
+                      <span className="inline-flex min-w-0 items-center gap-1.5 rounded-full border border-accent-indigo/30 bg-accent-indigo/[0.06] px-2.5 py-1 text-[11px] font-semibold text-accent-indigo">
+                        <Hash className="size-3 shrink-0" />
+                        <span className="truncate">{p.topic}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyDraft(p)}
+                        className="grid size-7 shrink-0 place-items-center rounded-lg text-text-muted transition-colors hover:bg-white/5 hover:text-foreground"
+                        title="Copy draft"
+                      >
+                        <Copy className="size-3.5" />
+                      </button>
+                    </div>
+                    <p className="flex-1 whitespace-pre-wrap text-sm leading-relaxed text-foreground/90">
+                      {p.content}
+                    </p>
+                    {p.hashtags.length > 0 && (
+                      <p className="mt-3 text-xs font-medium text-accent-indigo/80">
+                        {p.hashtags.join(" ")}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {!isPro && (
+              <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border border-accent-indigo/30 bg-gradient-to-br from-accent-indigo/15 via-surface to-surface p-5 text-center sm:flex-row sm:justify-between sm:text-left">
+                <div className="flex items-center gap-3">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-accent-indigo/20 text-accent-indigo ring-1 ring-inset ring-accent-indigo/30">
+                    <Repeat className="size-5" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold">Love these? Put them on autopilot.</p>
+                    <p className="text-xs text-text-muted">
+                      Pro publishes fresh posts like these automatically on your cadence — no manual
+                      scheduling.
+                    </p>
+                  </div>
+                </div>
+                <Button asChild className="pb-shimmer shrink-0 shadow-lg shadow-accent-indigo/30">
+                  <Link to="/billing">
+                    <Sparkles className="size-4" /> Upgrade to Pro
+                  </Link>
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Active loops — Pro only. */}
+        {isPro && (
+          <>
+            <div className="mb-4 flex items-center gap-2.5">
               <span className="flex size-8 items-center justify-center rounded-lg bg-accent-indigo/10 text-accent-indigo ring-1 ring-inset ring-accent-indigo/20">
                 <ListChecks className="size-4" />
               </span>
@@ -552,7 +619,7 @@ function LoopsPage() {
                           variant="ghost"
                           size="icon"
                           className="text-rose-400 transition-colors hover:bg-rose-500/10"
-                          onClick={() => deleteMut.mutate(loop.id)}
+                          onClick={() => confirmDeleteLoop(loop.id)}
                           disabled={deleteMut.isPending}
                           title="Delete loop"
                         >

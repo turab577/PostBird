@@ -136,6 +136,15 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
   }
+  /* Tailwind v4 defaults buttons to `cursor: default`; restore the pointer on
+     every interactive control (links, plain <button>s, role="button", labels
+     with a checkbox). Disabled controls keep the not-allowed cursor. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  label:has(> input[type="checkbox"]:not(:disabled)),
+  summary {
+    cursor: pointer;
+  }
 }
 
 /* Landing page motion */

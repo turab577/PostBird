@@ -23,7 +23,7 @@ export const requestRefund = createServerFn({ method: "POST" })
       throw new Error("You don't have an active paid plan to refund.");
     }
 
-    // 14-day money-back guarantee: refunds are self-serve only within the window.
+    // Money-back guarantee: refunds are only honored within REFUND_WINDOW_DAYS.
     if (!withinRefundWindow(plan, sub?.current_period_end)) {
       throw new Error(
         `The ${REFUND_WINDOW_DAYS}-day money-back window for this plan has passed. ` +

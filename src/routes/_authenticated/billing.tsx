@@ -1,34 +1,15 @@
-import { createFileRoute, useRouteContext, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, useRouteContext, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { initializePaddle, type Paddle } from "@paddle/paddle-js";
 import { supabase } from "@/integrations/supabase/client";
-import { syncSubscription, requestRefund } from "@/lib/billing.functions";
+import { syncSubscription } from "@/lib/billing.functions";
 import { REFUND_WINDOW_DAYS, withinRefundWindow } from "@/lib/plan";
-import {
-  CreditCard,
-  Check,
-  Loader2,
-  Sparkles,
-  ShieldCheck,
-  Crown,
-  RotateCcw,
-} from "lucide-react";
+import { CreditCard, Check, Loader2, Sparkles, ShieldCheck, Crown, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/page-header";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-  AlertDialogTrigger,
-} from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 
 const search = z.object({
@@ -48,9 +29,10 @@ const YEARLY_PRICE = import.meta.env.VITE_PRO_YEARLY_PRICE as string | undefined
 // Paddle client-side config. The token is publishable; the price ids identify
 // each plan's price in Paddle. The webhook (server) is the authoritative grant.
 const PADDLE_TOKEN = import.meta.env.VITE_PADDLE_CLIENT_TOKEN as string | undefined;
-const PADDLE_ENV = (import.meta.env.VITE_PADDLE_ENVIRONMENT as string | undefined) === "production"
-  ? "production"
-  : "sandbox";
+const PADDLE_ENV =
+  (import.meta.env.VITE_PADDLE_ENVIRONMENT as string | undefined) === "production"
+    ? "production"
+    : "sandbox";
 const PADDLE_PRICE: Record<"pro_monthly" | "pro_yearly", string | undefined> = {
   pro_monthly: import.meta.env.VITE_PADDLE_PRICE_MONTHLY as string | undefined,
   pro_yearly: import.meta.env.VITE_PADDLE_PRICE_YEARLY as string | undefined,
@@ -94,7 +76,6 @@ function BillingPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const syncFn = useServerFn(syncSubscription);
-  const refundFn = useServerFn(requestRefund);
 
   const { data: sub } = useQuery({
     queryKey: ["subscription", user.id],
@@ -227,23 +208,10 @@ function BillingPage() {
     });
   }
 
-  const refundMut = useMutation({
-    mutationFn: () => refundFn({}),
-    onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: ["subscription", user.id] });
-      toast.success(
-        r.refunded
-          ? "Refund issued — you're back on the Free plan."
-          : "Your plan has been moved to Free.",
-      );
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
   const currentPlan = (sub?.plan ?? "free") as PlanKey;
   // Refunds apply only while a paid plan is live.
   const isActivePaid = currentPlan !== "free" && sub?.status === "active";
-  // ...and only within the 14-day money-back guarantee window.
+  // ...and only within the money-back guarantee window (REFUND_WINDOW_DAYS).
   const refundEligible = isActivePaid && withinRefundWindow(currentPlan, sub?.current_period_end);
 
   return (
@@ -287,39 +255,12 @@ function BillingPage() {
             </span>
           )}
           {refundEligible && (
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="ml-auto h-7 gap-1.5 text-xs"
-                  disabled={refundMut.isPending}
-                >
-                  {refundMut.isPending ? (
-                    <Loader2 className="size-3 animate-spin" />
-                  ) : (
-                    <RotateCcw className="size-3" />
-                  )}
-                  Request refund
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Request a refund?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    We&apos;ll refund your latest payment and move you to the Free plan right away.
-                    You&apos;ll lose access to Pro features and your scheduled posts will be capped at
-                    the Free limit. This can&apos;t be undone.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Keep my plan</AlertDialogCancel>
-                  <AlertDialogAction onClick={() => refundMut.mutate()}>
-                    Refund &amp; downgrade
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+            <Button asChild size="sm" variant="outline" className="ml-auto h-7 gap-1.5 text-xs">
+              <Link to="/contact" search={{ topic: "refund" }}>
+                <RotateCcw className="size-3" />
+                Request refund
+              </Link>
+            </Button>
           )}
           {currentPlan === "free" && (
             <Button

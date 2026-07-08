@@ -8,7 +8,6 @@ import {
   CalendarClock,
   BarChart3,
   Zap,
-  Check,
   PlayCircle,
   ArrowRight,
   PenLine,
@@ -44,7 +43,6 @@ function Landing() {
       <TrustStrip />
       <Features />
       <HowItWorks />
-      <Pricing />
       <CtaBand />
       <MarketingFooter />
     </div>
@@ -309,106 +307,6 @@ function HowItWorks() {
                 </div>
                 <h3 className="text-lg font-semibold">{s.title}</h3>
                 <p className="mt-2 text-sm text-muted-foreground">{s.body}</p>
-              </div>
-            </Reveal>
-          ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-const plans = [
-  {
-    name: "Free",
-    price: "$0",
-    cadence: "forever",
-    features: [
-      "1 LinkedIn account",
-      "3 scheduled posts",
-      "5 AI generations / day",
-      "Image & document uploads",
-    ],
-    cta: "Start free",
-  },
-  {
-    name: "Pro Monthly",
-    price: "$19",
-    cadence: "per month",
-    highlight: true,
-    features: [
-      "Unlimited scheduled posts",
-      "AI weekly content planner",
-      "AI hashtag & tone control",
-      "Multiple content variations",
-      "Analytics dashboard",
-    ],
-    cta: "Go Pro",
-  },
-  {
-    name: "Pro Yearly",
-    price: "$190",
-    cadence: "per year",
-    features: ["Everything in Pro Monthly", "Save 2 months", "Priority processing"],
-    cta: "Save with yearly",
-  },
-];
-
-function Pricing() {
-  return (
-    <section id="pricing" className="py-24">
-      <div className="mx-auto max-w-6xl px-6">
-        <Reveal className="mb-12 text-center">
-          <p className="text-xs font-semibold uppercase tracking-widest text-accent-indigo">
-            Pricing
-          </p>
-          <h2 className="mx-auto mt-2 max-w-2xl text-3xl font-bold tracking-tight md:text-4xl">
-            Simple plans that grow with you
-          </h2>
-          <p className="mx-auto mt-3 inline-flex items-center gap-1.5 rounded-full border border-accent-emerald/20 bg-accent-emerald/[0.06] px-3 py-1 text-xs font-medium text-accent-emerald">
-            <Check className="size-3.5" />
-            14-day money-back guarantee on all paid plans
-          </p>
-        </Reveal>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          {plans.map((plan, i) => (
-            <Reveal key={plan.name} delay={i * 100} className="h-full">
-              <div
-                className={`pb-border-glow group relative flex h-full flex-col rounded-2xl border p-6 transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl ${
-                  plan.highlight
-                    ? "border-accent-indigo bg-surface shadow-lg shadow-accent-indigo/20 hover:shadow-accent-indigo/30"
-                    : "border-border-subtle bg-surface hover:border-accent-indigo/50"
-                }`}
-              >
-                {plan.highlight && (
-                  <span className="absolute -top-3 right-6 rounded-full bg-accent-indigo px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-widest text-white">
-                    Popular
-                  </span>
-                )}
-                <h3 className="text-sm font-semibold uppercase tracking-widest text-muted-foreground">
-                  {plan.name}
-                </h3>
-                <div className="mt-4 flex items-baseline gap-2">
-                  <span className="text-4xl font-bold tracking-tight">{plan.price}</span>
-                  <span className="text-sm text-muted-foreground">{plan.cadence}</span>
-                </div>
-                <ul className="mt-6 flex-1 space-y-2.5">
-                  {plan.features.map((f) => (
-                    <li key={f} className="flex items-start gap-2 text-sm">
-                      <Check className="mt-0.5 size-4 shrink-0 text-accent-emerald" />
-                      <span className="text-muted-foreground">{f}</span>
-                    </li>
-                  ))}
-                </ul>
-                <Button
-                  asChild
-                  className={`mt-8 w-full ${plan.highlight ? "pb-shimmer" : ""}`}
-                  variant={plan.highlight ? "default" : "outline"}
-                >
-                  <Link to="/auth" search={{ mode: "signup" }}>
-                    {plan.cta}
-                  </Link>
-                </Button>
               </div>
             </Reveal>
           ))}

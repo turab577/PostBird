@@ -17,3 +17,28 @@ export const checkEmailRegistered = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { exists: (rows?.length ?? 0) > 0 };
   });
+
+// Verifies a Google reCAPTCHA v2 token server-side before we allow a sign-up.
+// The secret key never reaches the browser. If RECAPTCHA_SECRET_KEY is not set
+// (e.g. local dev before keys are provisioned), verification is skipped so the
+// flow still works — the challenge is only enforced once the secret is present.
+export const verifyRecaptcha = createServerFn({ method: "POST" })
+  .inputValidator((data: unknown) => z.object({ token: z.string().default("") }).parse(data))
+  .handler(async ({ data }) => {
+    const secret = process.env.RECAPTCHA_SECRET_KEY;
+    if (!secret) return { ok: true, skipped: true };
+
+    if (!data.token) throw new Error("Please complete the reCAPTCHA challenge.");
+
+    const body = new URLSearchParams({ secret, response: data.token });
+    const res = await fetch("https://www.google.com/recaptcha/api/siteverify", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+    });
+    const result = (await res.json()) as { success?: boolean };
+    if (!result.success) {
+      throw new Error("reCAPTCHA verification failed. Please try again.");
+    }
+    return { ok: true, skipped: false };
+  });

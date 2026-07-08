@@ -17,28 +17,30 @@ const CONTACT_EMAIL = "appdev.kodxsystem@gmail.com";
 
 function RefundPage() {
   return (
-    <LegalLayout title="Refund Policy" updated="July 4, 2026">
+    <LegalLayout title="Refund Policy" updated="July 8, 2026">
       <Section heading="1. Overview">
         <P>
           This Refund Policy explains how refunds work for paid Postbird plans (Pro Monthly and Pro
-          Yearly). Every paid plan comes with a <strong>14-day money-back guarantee</strong>: if
-          you&apos;re not satisfied, cancel within 14 days of your purchase for a full refund. It
-          forms part of our Terms &amp; Conditions. Payments are processed by our Merchant of Record,
-          Paddle, which handles billing, taxes, and refunds on our behalf.
+          Yearly). Every paid plan comes with a <strong>3-day money-back guarantee</strong>: if
+          you&apos;re not satisfied, request a refund within 3 days of your purchase for a full
+          refund. It forms part of our Terms &amp; Conditions. Payments are processed by our
+          Merchant of Record, Paddle, which handles billing, taxes, and refunds on our behalf.
         </P>
       </Section>
 
-      <Section heading="2. Self-serve refunds (14-day guarantee)">
+      <Section heading="2. How to request a refund (3-day guarantee)">
         <P>
-          You can request a refund within <strong>14 days</strong> of your most recent payment,
-          directly from the <strong>Billing</strong> page in your dashboard. Choose{" "}
-          <strong>Request refund</strong> and confirm. When you do:
+          You can request a refund within <strong>3 days</strong> of your most recent payment from
+          the <strong>Billing</strong> page in your dashboard. Choose{" "}
+          <strong>Request refund</strong> — this opens our contact form with{" "}
+          <strong>Refund request</strong> preselected. Submit it and our team will process the
+          refund. When your refund is processed:
         </P>
         <List
           items={[
             "We refund your most recent payment for the current billing term.",
             "Your subscription is cancelled so it will not renew or charge you again.",
-            "Your account is moved to the Free plan immediately.",
+            "Your account is moved to the Free plan.",
             "Pro-only features stop being available, and Free-plan limits (such as the 3-scheduled-post and 5-AI-generations-per-day caps) apply from that point on.",
           ]}
         />
@@ -51,20 +53,19 @@ function RefundPage() {
       <Section heading="3. What is eligible">
         <List
           items={[
-            "The most recent payment on an active paid plan is eligible for a self-serve refund for 14 days after that payment.",
-            "Once the 14-day window has passed, that term is no longer self-serve refundable — contact us and we'll do our best to help.",
-            "Each renewal starts a new 14-day window for that term's payment.",
+            "The most recent payment on an active paid plan is eligible for a refund for 3 days after that payment.",
+            "Once the 3-day window has passed, that payment is final and non-refundable — no refunds or credits are provided for that billing term.",
+            "Each renewal starts a new 3-day window for that term's payment.",
             "The Free plan has no charges and therefore nothing to refund.",
           ]}
         />
       </Section>
 
-      <Section heading="4. After the 14 days — cancelling without a refund">
+      <Section heading="4. After the 3 days — cancelling without a refund">
         <P>
-          After the money-back window, if you no longer want Pro you can let your plan lapse so it
-          won&apos;t renew — you keep Pro features until the end of the current paid term, and no
-          further charges are made. Requesting a refund within the 14 days, by contrast, moves you to
-          Free right away.
+          After the money-back window, that payment is non-refundable. If you no longer want Pro you
+          can let your plan lapse so it won&apos;t renew — you keep Pro features until the end of
+          the current paid term, and no further charges are made.
         </P>
       </Section>
 

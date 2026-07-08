@@ -15,12 +15,13 @@ export function accountLimit(plan?: string | null): number {
   return isPaidPlan(plan) ? ACCOUNT_LIMITS.pro : ACCOUNT_LIMITS.free;
 }
 
-/** Money-back guarantee: a paid plan can be self-serve refunded within this many
- *  days of the current term's start. */
-export const REFUND_WINDOW_DAYS = 14;
+/** Money-back guarantee: a paid plan is refund-eligible within this many days of
+ *  the current term's start. Kept short so a monthly plan can't be refunded near
+ *  the end of every paid month. */
+export const REFUND_WINDOW_DAYS = 3;
 
 /**
- * Whether a paid plan is still inside the 14-day money-back window.
+ * Whether a paid plan is still inside the 3-day money-back window.
  * The provider gives us the term *end* (`current_period_end`), so we derive the
  * term start by subtracting the plan's length, then allow refunds up to
  * REFUND_WINDOW_DAYS after that start. Missing data fails open (eligible) so a

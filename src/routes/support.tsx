@@ -24,11 +24,11 @@ import {
 const faqs = [
   {
     q: "How do I request a refund?",
-    a: "The fastest path is self-serve: open the Billing page in your dashboard while your paid plan is active and choose “Request refund”. We refund your most recent payment, cancel the subscription so it won't renew, and move you to Free right away. If you can't access your account, use the form on this page and pick “Refund request”.",
+    a: "Every paid plan has a 3-day money-back guarantee. Open the Billing page in your dashboard within 3 days of your payment and choose “Request refund” — that takes you to our contact form with “Refund request” preselected. Submit it and our team processes the refund to your original payment method and moves you to Free. You can also reach the same form directly from this page.",
   },
   {
     q: "How long do refunds take to appear?",
-    a: "We issue the refund immediately to your original payment method through Paddle, our Merchant of Record. Depending on your bank or card provider it can take a few business days to show up on your statement.",
+    a: "Once our team processes your request, the refund is issued to your original payment method through Paddle, our Merchant of Record. Depending on your bank or card provider it can take a few business days to show up on your statement.",
   },
   {
     q: "My scheduled post didn't publish — what happened?",
@@ -40,7 +40,7 @@ const faqs = [
   },
   {
     q: "How do I cancel my subscription?",
-    a: "You can let your plan lapse from the Billing page — you keep Pro features until the end of the current term and are never charged again. Requesting a refund instead moves you to Free immediately.",
+    a: "You can let your plan lapse from the Billing page — you keep Pro features until the end of the current term and are never charged again. Within 3 days of a payment you can request a refund instead, which moves you to Free once our team processes it.",
   },
   {
     q: "Is my data and LinkedIn access secure?",
@@ -93,7 +93,7 @@ const categories = [
   {
     icon: CreditCard,
     title: "Billing & refunds",
-    body: "Manage your plan, invoices, and self-serve refunds from Billing.",
+    body: "Manage your plan and invoices, and request a refund within 3 days from Billing.",
     to: "/refund" as const,
     linkLabel: "Refund policy",
   },
@@ -181,7 +181,7 @@ function SupportPage() {
         </div>
       </section>
 
-      {/* Self-serve refund highlight */}
+      {/* Refund highlight */}
       <section className="mx-auto max-w-6xl px-6 py-12">
         <Reveal>
           <div className="relative overflow-hidden rounded-3xl border border-border-subtle bg-gradient-to-br from-surface-elevated via-surface to-surface p-7 sm:p-9">
@@ -196,12 +196,13 @@ function SupportPage() {
                 </span>
                 <div>
                   <h2 className="text-xl font-bold tracking-tight">
-                    Need a refund? It's self-serve.
+                    Need a refund? You have 3 days.
                   </h2>
                   <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">
-                    While your paid plan is active, open Billing in your dashboard and choose
-                    “Request refund”. We refund your latest payment and move you to Free instantly —
-                    no waiting on us. Prefer we handle it? Use the form below.
+                    Within 3 days of your payment, open Billing in your dashboard and choose
+                    “Request refund” — it takes you to our contact form with “Refund request” ready
+                    to send. Our team processes it and moves you to Free. You can also use the form
+                    below directly.
                   </p>
                 </div>
               </div>

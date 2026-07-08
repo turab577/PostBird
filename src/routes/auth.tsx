@@ -1,22 +1,84 @@
 import { createFileRoute, useNavigate, Link, redirect } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
-import { checkEmailRegistered } from "@/lib/auth.functions";
+import { checkEmailRegistered, verifyRecaptcha } from "@/lib/auth.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Label } from "@/components/ui/label";
+import { Recaptcha, RECAPTCHA_ENABLED, type RecaptchaHandle } from "@/components/recaptcha";
 import { toast } from "sonner";
-import { Sparkles, ShieldCheck, ArrowRight, Users } from "lucide-react";
+import { Sparkles, ShieldCheck, ArrowRight, Users, MailCheck } from "lucide-react";
 import { robots } from "../lib/seo";
 
 const search = z.object({
-  mode: z.enum(["signin", "signup"]).optional(),
+  // Persisted in the URL so a reload keeps the current view instead of snapping
+  // back to sign-in. "reset" is the forgot-password form.
+  mode: z.enum(["signin", "signup", "reset"]).optional(),
   redirect: z.string().optional(),
   error: z.string().optional(),
 });
+
+// Forgot-password resend throttle. The deadline is stored in localStorage so the
+// countdown survives a page reload and can't be bypassed by refreshing.
+const RESET_COOLDOWN_MS = 60_000;
+const RESET_STORAGE_KEY = "pb:pw-reset";
+
+type ResetState = { email: string; until: number };
+
+/**
+ * Tracks the "reset link sent" state + resend cooldown, persisted across reloads.
+ * Re-renders every second while a cooldown is counting down.
+ */
+function useResetCooldown() {
+  const [state, setState] = useState<ResetState | null>(null);
+  const [, tick] = useState(0);
+
+  // Hydrate from storage on mount (client only).
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(RESET_STORAGE_KEY);
+      if (raw) setState(JSON.parse(raw) as ResetState);
+    } catch {
+      /* ignore malformed storage */
+    }
+  }, []);
+
+  // Tick once a second while the cooldown is active so the countdown updates,
+  // then stop the interval once it reaches zero.
+  useEffect(() => {
+    if (!state || state.until <= Date.now()) return;
+    const id = setInterval(() => {
+      if (Date.now() >= state.until) clearInterval(id);
+      tick((n) => n + 1);
+    }, 1000);
+    return () => clearInterval(id);
+  }, [state]);
+
+  const start = useCallback((email: string) => {
+    const next: ResetState = { email, until: Date.now() + RESET_COOLDOWN_MS };
+    setState(next);
+    try {
+      localStorage.setItem(RESET_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const clear = useCallback(() => {
+    setState(null);
+    try {
+      localStorage.removeItem(RESET_STORAGE_KEY);
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  const remainingMs = state ? Math.max(0, state.until - Date.now()) : 0;
+  return { sent: !!state, email: state?.email ?? "", remainingMs, start, clear };
+}
 
 export const Route = createFileRoute("/auth")({
   validateSearch: search,
@@ -41,6 +103,7 @@ export const Route = createFileRoute("/auth")({
 function AuthPage() {
   const navigate = useNavigate();
   const checkEmailFn = useServerFn(checkEmailRegistered);
+  const verifyCaptchaFn = useServerFn(verifyRecaptcha);
   const { mode: initialMode, redirect: redirectTo, error: oauthError } = Route.useSearch();
   const [mode, setMode] = useState<"signin" | "signup" | "reset">(initialMode ?? "signin");
   const [email, setEmail] = useState("");
@@ -49,6 +112,20 @@ function AuthPage() {
   const [loading, setLoading] = useState(false);
   // Supabase persists sessions in localStorage by default; this mirrors that toggle in the UI.
   const [remember, setRemember] = useState(true);
+  // Sign-up gate: Terms must be accepted and (once configured) reCAPTCHA solved.
+  const [agreedToTerms, setAgreedToTerms] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const recaptchaRef = useRef<RecaptchaHandle>(null);
+  const cooldown = useResetCooldown();
+
+  // Switch view AND reflect it in the URL, so a reload restores the same view.
+  const switchMode = useCallback(
+    (next: "signin" | "signup" | "reset") => {
+      setMode(next);
+      navigate({ to: "/auth", search: (prev) => ({ ...prev, mode: next }), replace: true });
+    },
+    [navigate],
+  );
 
   useEffect(() => {
     if (initialMode) setMode(initialMode);
@@ -58,7 +135,36 @@ function AuthPage() {
     if (oauthError) toast.error(decodeURIComponent(oauthError));
   }, [oauthError]);
 
-  function handleLinkedIn() {
+  // Leaving sign-up unmounts the widget; drop any stale token so it can't be reused.
+  useEffect(() => {
+    if (mode !== "signup") setCaptchaToken(null);
+  }, [mode]);
+
+  // Enforces "accept Terms first" + reCAPTCHA before any sign-up path proceeds.
+  // Returns true when the flow may continue (always true outside sign-up mode).
+  async function passesSignupGate(): Promise<boolean> {
+    if (mode !== "signup") return true;
+    if (!agreedToTerms) {
+      toast.error("Please accept the Terms & Conditions to continue.");
+      return false;
+    }
+    if (RECAPTCHA_ENABLED && !captchaToken) {
+      toast.error("Please complete the reCAPTCHA challenge.");
+      return false;
+    }
+    try {
+      await verifyCaptchaFn({ data: { token: captchaToken ?? "" } });
+      return true;
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "reCAPTCHA verification failed.");
+      recaptchaRef.current?.reset();
+      setCaptchaToken(null);
+      return false;
+    }
+  }
+
+  async function handleLinkedIn() {
+    if (!(await passesSignupGate())) return;
     setLoading(true);
     // Server route signs a login-state and redirects to LinkedIn's consent screen.
     window.location.href = "/api/auth/linkedin/login";
@@ -66,6 +172,7 @@ function AuthPage() {
 
   async function handleEmailAuth(e: React.FormEvent) {
     e.preventDefault();
+    if (mode === "signup" && !(await passesSignupGate())) return;
     setLoading(true);
     try {
       if (mode === "signup") {
@@ -86,27 +193,34 @@ function AuthPage() {
         navigate({ to: redirectTo ?? "/dashboard" });
       }
     } catch (err: unknown) {
+      // reCAPTCHA tokens are single-use — force a fresh solve after a failed sign-up.
+      if (mode === "signup") {
+        recaptchaRef.current?.reset();
+        setCaptchaToken(null);
+      }
       toast.error(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setLoading(false);
     }
   }
 
-  async function handleForgot(e: React.FormEvent) {
-    e.preventDefault();
+  async function sendResetLink(targetEmail: string) {
+    const trimmed = targetEmail.trim();
+    if (!trimmed) return;
     setLoading(true);
     try {
-      const { exists } = await checkEmailFn({ data: { email } });
+      const { exists } = await checkEmailFn({ data: { email: trimmed } });
       if (!exists) {
         toast.error("No account found with this email.");
         return;
       }
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      const { error } = await supabase.auth.resetPasswordForEmail(trimmed, {
         redirectTo: `${window.location.origin}/reset-password`,
       });
       if (error) throw error;
       toast.success("Password reset link sent. Check your email.");
-      setMode("signin");
+      // Stay on the reset view and start the reload-proof resend cooldown.
+      cooldown.start(trimmed);
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : "Could not send reset link");
     } finally {
@@ -115,6 +229,7 @@ function AuthPage() {
   }
 
   async function handleGoogle() {
+    if (!(await passesSignupGate())) return;
     setLoading(true);
     try {
       const { error } = await supabase.auth.signInWithOAuth({
@@ -196,39 +311,90 @@ function AuthPage() {
           )}
 
           {mode === "reset" ? (
-            <form onSubmit={handleForgot} className="mt-7 space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="reset-email" className="sr-only">
-                  Email
-                </Label>
-                <Input
-                  id="reset-email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email"
-                  className="h-12 rounded-full px-5"
-                />
-              </div>
-              <Button
-                type="submit"
-                className="pb-shimmer h-12 w-full rounded-full shadow-lg shadow-accent-indigo/25"
-                disabled={loading}
-              >
-                {loading ? "Sending…" : "Send reset link"}
-              </Button>
-              <p className="text-center text-sm text-muted-foreground">
-                Remember it?{" "}
-                <button
+            cooldown.sent ? (
+              /* Link sent — confirmation + reload-proof resend cooldown. */
+              <div className="mt-7 space-y-4">
+                <div className="flex items-start gap-3 rounded-2xl border border-accent-emerald/20 bg-accent-emerald/[0.06] p-4">
+                  <MailCheck className="mt-0.5 size-5 shrink-0 text-accent-emerald" />
+                  <div className="text-sm">
+                    <p className="font-medium text-foreground">Check your inbox</p>
+                    <p className="mt-1 text-muted-foreground">
+                      We sent a password reset link to{" "}
+                      <span className="font-medium text-foreground">{cooldown.email}</span>. It can
+                      take a minute to arrive — remember to check spam.
+                    </p>
+                  </div>
+                </div>
+                <Button
                   type="button"
-                  className="font-medium text-accent-indigo transition-colors hover:text-foreground"
-                  onClick={() => setMode("signin")}
+                  onClick={() => void sendResetLink(cooldown.email)}
+                  disabled={loading || cooldown.remainingMs > 0}
+                  className="pb-shimmer h-12 w-full rounded-full shadow-lg shadow-accent-indigo/25"
                 >
-                  Back to sign in
-                </button>
-              </p>
-            </form>
+                  {loading
+                    ? "Sending…"
+                    : cooldown.remainingMs > 0
+                      ? `Resend link in ${Math.ceil(cooldown.remainingMs / 1000)}s`
+                      : "Resend link"}
+                </Button>
+                <div className="flex items-center justify-between text-sm text-muted-foreground">
+                  <button
+                    type="button"
+                    className="font-medium text-accent-indigo transition-colors hover:text-foreground"
+                    onClick={cooldown.clear}
+                  >
+                    Use a different email
+                  </button>
+                  <button
+                    type="button"
+                    className="font-medium text-accent-indigo transition-colors hover:text-foreground"
+                    onClick={() => switchMode("signin")}
+                  >
+                    Back to sign in
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void sendResetLink(email);
+                }}
+                className="mt-7 space-y-4"
+              >
+                <div className="space-y-1.5">
+                  <Label htmlFor="reset-email" className="sr-only">
+                    Email
+                  </Label>
+                  <Input
+                    id="reset-email"
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Email"
+                    className="h-12 rounded-full px-5"
+                  />
+                </div>
+                <Button
+                  type="submit"
+                  className="pb-shimmer h-12 w-full rounded-full shadow-lg shadow-accent-indigo/25"
+                  disabled={loading}
+                >
+                  {loading ? "Sending…" : "Send reset link"}
+                </Button>
+                <p className="text-center text-sm text-muted-foreground">
+                  Remember it?{" "}
+                  <button
+                    type="button"
+                    className="font-medium text-accent-indigo transition-colors hover:text-foreground"
+                    onClick={() => switchMode("signin")}
+                  >
+                    Back to sign in
+                  </button>
+                </p>
+              </form>
+            )
           ) : (
             <form onSubmit={handleEmailAuth} className="space-y-3.5">
               {mode === "signup" && (
@@ -275,16 +441,51 @@ function AuthPage() {
                 />
               </div>
 
+              {mode === "signup" && (
+                <>
+                  {/* Terms must be accepted before an account can be created. */}
+                  <label className="flex cursor-pointer select-none items-start gap-2.5 pt-1 text-sm text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      required
+                      checked={agreedToTerms}
+                      onChange={(e) => setAgreedToTerms(e.target.checked)}
+                      className="mt-0.5 size-4 shrink-0 rounded border-border-subtle bg-surface [accent-color:var(--color-accent-indigo)]"
+                    />
+                    <span>
+                      I agree to the{" "}
+                      <Link
+                        to="/terms"
+                        className="font-medium text-accent-indigo underline-offset-2 hover:underline"
+                      >
+                        Terms &amp; Conditions
+                      </Link>{" "}
+                      and{" "}
+                      <Link
+                        to="/privacy"
+                        className="font-medium text-accent-indigo underline-offset-2 hover:underline"
+                      >
+                        Privacy Policy
+                      </Link>
+                      .
+                    </span>
+                  </label>
+
+                  {RECAPTCHA_ENABLED && (
+                    <Recaptcha ref={recaptchaRef} onChange={setCaptchaToken} className="pt-1" />
+                  )}
+                </>
+              )}
+
               <Button
                 type="submit"
                 className="pb-shimmer h-12 w-full rounded-full shadow-lg shadow-accent-indigo/25"
-                disabled={loading}
+                disabled={
+                  loading ||
+                  (mode === "signup" && (!agreedToTerms || (RECAPTCHA_ENABLED && !captchaToken)))
+                }
               >
-                {loading
-                  ? "Please wait…"
-                  : mode === "signup"
-                    ? "Create account"
-                    : "Sign in"}
+                {loading ? "Please wait…" : mode === "signup" ? "Create account" : "Sign in"}
                 {!loading && <ArrowRight className="size-4" />}
               </Button>
 
@@ -303,7 +504,7 @@ function AuthPage() {
                   <button
                     type="button"
                     className="text-sm font-medium text-accent-indigo transition-colors hover:text-foreground"
-                    onClick={() => setMode("reset")}
+                    onClick={() => switchMode("reset")}
                   >
                     Forgot password?
                   </button>
@@ -318,9 +519,9 @@ function AuthPage() {
               <button
                 type="button"
                 className="font-medium text-accent-indigo transition-colors hover:text-foreground"
-                onClick={() => setMode(mode === "signup" ? "signin" : "signup")}
+                onClick={() => switchMode(mode === "signup" ? "signin" : "signup")}
               >
-                {mode === "signup" ? "Sign in" : "Create one"}
+                {mode === "signup" ? "Sign in" : "Create account"}
               </button>
             </p>
           )}
@@ -329,14 +530,14 @@ function AuthPage() {
             By continuing you agree to our{" "}
             <Link
               to="/terms"
-              className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              className="font-medium text-accent-indigo underline underline-offset-2 hover:text-foreground"
             >
               Terms
             </Link>{" "}
             and{" "}
             <Link
               to="/privacy"
-              className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+              className="font-medium text-accent-indigo underline underline-offset-2 hover:text-foreground"
             >
               Privacy Policy
             </Link>
@@ -347,7 +548,7 @@ function AuthPage() {
 
       {/* ─── Right: branded showcase panel (desktop only) ─── */}
       <div className="relative hidden p-4 lg:block xl:p-6">
-        <ShowcasePanel mode={mode} onSwitch={setMode} />
+        <ShowcasePanel mode={mode} onSwitch={switchMode} />
       </div>
     </div>
   );

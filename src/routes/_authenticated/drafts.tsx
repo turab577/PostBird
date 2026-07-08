@@ -4,17 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { deletePost, publishPostNow } from "@/lib/posts.functions";
 import { Button } from "@/components/ui/button";
-import {
-  AlertDialog,
-  AlertDialogTrigger,
-  AlertDialogContent,
-  AlertDialogHeader,
-  AlertDialogFooter,
-  AlertDialogTitle,
-  AlertDialogDescription,
-  AlertDialogCancel,
-  AlertDialogAction,
-} from "@/components/ui/alert-dialog";
+import { useConfirm } from "@/components/confirm-modal";
 import { Pencil, Send, Trash2, FileText, ImageIcon, Loader2, PenSquare, Clock } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { toast } from "sonner";
@@ -37,6 +27,7 @@ type Draft = {
 function DraftsPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const confirm = useConfirm();
   const del = useServerFn(deletePost);
   const publish = useServerFn(publishPostNow);
 
@@ -61,6 +52,17 @@ function DraftsPage() {
     },
     onError: (e: Error) => toast.error(e.message),
   });
+
+  function confirmDeleteDraft(id: string) {
+    void confirm({
+      title: "Delete this draft?",
+      description: "This can't be undone.",
+      confirmLabel: "Delete",
+      tone: "danger",
+      icon: Trash2,
+      onConfirm: () => delMut.mutateAsync(id),
+    });
+  }
 
   const pubMut = useMutation({
     mutationFn: (id: string) => publish({ data: { id } }),
@@ -203,32 +205,16 @@ function DraftsPage() {
                         )}
                         Send
                       </Button>
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            className="px-2 text-rose-400 hover:text-rose-300"
-                          >
-                            <Trash2 className="size-3.5" />
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>Delete this draft?</AlertDialogTitle>
-                            <AlertDialogDescription>This can't be undone.</AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            <AlertDialogAction
-                              onClick={() => delMut.mutate(d.id)}
-                              className="bg-rose-600 text-white hover:bg-rose-700"
-                            >
-                              Delete
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="px-2 text-rose-400 hover:text-rose-300"
+                        onClick={() => confirmDeleteDraft(d.id)}
+                        disabled={delMut.isPending}
+                        title="Delete draft"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </Button>
                     </div>
                   </div>
                 </div>

@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { z } from "zod";
 import { canonical, SITE_URL } from "../lib/seo";
 import { Reveal } from "@/components/marketing/reveal";
 import { MarketingLayout, PageHero } from "@/components/marketing/layout";
@@ -7,7 +8,14 @@ import { Mail, MessageSquare, LifeBuoy, Clock, BookOpen, CreditCard } from "luci
 
 const CONTACT_EMAIL = "appdev.kodxsystem@gmail.com";
 
+// Lets other pages deep-link into the form with a topic preselected,
+// e.g. the Billing page's "Request refund" → /contact?topic=refund.
+const search = z.object({
+  topic: z.enum(["general", "billing", "refund", "technical", "partnership", "other"]).optional(),
+});
+
 export const Route = createFileRoute("/contact")({
+  validateSearch: search,
   head: () => ({
     meta: [
       { title: "Contact — Postbird | Talk to the team" },
@@ -51,6 +59,7 @@ const channels = [
 ];
 
 function ContactPage() {
+  const { topic } = Route.useSearch();
   return (
     <MarketingLayout>
       <PageHero
@@ -134,7 +143,7 @@ function ContactPage() {
 
           {/* Right: form */}
           <Reveal delay={120}>
-            <SupportForm source="contact" />
+            <SupportForm source="contact" defaultTopic={topic} />
           </Reveal>
         </div>
       </section>

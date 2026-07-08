@@ -45,7 +45,7 @@ const faqs = [
   },
   {
     q: "What happens if I cancel?",
-    a: "You keep Pro features until the end of your current billing term, then move to Free — no data is deleted. You can also request a self-serve refund from the Billing page while your plan is active.",
+    a: "You keep Pro features until the end of your current billing term, then move to Free — no data is deleted. Within 3 days of a payment you can also request a refund from the Billing page, handled by our team.",
   },
 ];
 
@@ -113,9 +113,7 @@ function FeaturesPage() {
           </Link>
         </Button>
         <Button asChild size="lg" variant="outline">
-          <Link to="/" hash="pricing">
-            See pricing
-          </Link>
+          <Link to="/pricing">See pricing</Link>
         </Button>
       </PageHero>
 
@@ -529,7 +527,7 @@ function MultiAccountBand() {
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Button asChild size="lg" className="pb-shimmer shadow-lg shadow-accent-indigo/30">
-                <Link to="/" hash="pricing">
+                <Link to="/pricing">
                   Upgrade to Pro
                   <ArrowRight className="size-4" />
                 </Link>

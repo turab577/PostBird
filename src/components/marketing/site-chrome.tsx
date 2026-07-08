@@ -7,8 +7,8 @@ import { Menu, X, ArrowRight } from "lucide-react";
 const NAV = [
   { label: "Home", to: "/" as const, exact: true },
   { label: "Features", to: "/features" as const },
+  { label: "Pricing", to: "/pricing" as const },
   { label: "Blog", to: "/blog" as const },
-  { label: "Pricing", to: "/" as const, hash: "pricing" },
   { label: "Contact", to: "/contact" as const },
   { label: "Support", to: "/support" as const },
 ];
@@ -138,7 +138,7 @@ export function MarketingFooter() {
       title: "Product",
       links: [
         { label: "Features", to: "/features" as const, hash: undefined as string | undefined },
-        { label: "Pricing", to: "/" as const, hash: "pricing" },
+        { label: "Pricing", to: "/pricing" as const, hash: undefined },
         { label: "Blog", to: "/blog" as const, hash: undefined },
       ],
     },
