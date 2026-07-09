@@ -3,27 +3,28 @@
 //
 // Mirrors ai-gateway.server.ts (text): each provider is retried on transient
 // errors (429 / 5xx / network), and if a provider is exhausted we fall through
-// to the next configured provider (Together → Cloudflare → Hugging Face →
-// Pollinations → Gemini).
+// to the next configured provider (Cloudflare → Hugging Face →
+// Pollinations → Gemini → OpenAI).
 //
-// FREE tiers (Together, Cloudflare, Hugging Face, Pollinations) run first.
+// FREE tiers (Cloudflare, Hugging Face, Pollinations) run first.
 // Pollinations needs no API key at all, so image generation works out of the box
-// with zero configuration. Gemini's image model is BILLED (a free key 429s), so
-// it's placed last and only helps if its key's project has billing enabled.
+// with zero configuration. Gemini's image model and OpenAI's gpt-image-1 are
+// BILLED (a free Gemini key 429s), so they're placed last as reliable paid
+// fallbacks and only help if their key's project has billing enabled.
 
 export type ImageSize = "square" | "portrait" | "landscape";
 
 export interface GeneratedImage {
   bytes: ArrayBuffer;
   contentType: string; // image/png | image/jpeg | image/webp
-  model: string; // "together:FLUX.1-schnell-Free" — for logging
+  model: string; // "cloudflare:@cf/black-forest-labs/flux-1-schnell" — for logging
 }
 
-// width/height per aspect. Kept ≤1024 so the free FLUX-schnell tiers accept it.
-function dims(size: ImageSize): { width: number; height: number } {
-  if (size === "portrait") return { width: 768, height: 1024 };
-  if (size === "landscape") return { width: 1024, height: 768 };
-  return { width: 1024, height: 1024 };
+// The size strings gpt-image-1 / DALL·E accept (they reject arbitrary WxH).
+function openaiSize(size: ImageSize): string {
+  if (size === "portrait") return "1024x1536";
+  if (size === "landscape") return "1536x1024";
+  return "1024x1024";
 }
 
 interface ImageProvider {
@@ -45,51 +46,17 @@ function b64ToBytes(b64: string): ArrayBuffer {
 // Each factory returns null when its key isn't set, so it's skipped entirely.
 
 function buildProviders(): ImageProvider[] {
-  // Free tiers first. Pollinations (no key) is the reliable default; gemini is
-  // LAST because its image model (gemini-2.5-flash-image) is billed, not free —
-  // a free key just returns 429 — so it's only worth trying if a paid key exists.
+  // Free tiers first (Cloudflare, Hugging Face, Pollinations). Pollinations (no
+  // key) is the reliable default; gemini/openai are LAST because their image
+  // models are billed, not free — so they only help if a paid key exists.
   const order = (
-    process.env.AI_IMAGE_PROVIDER_ORDER || "together,cloudflare,huggingface,pollinations,gemini"
+    process.env.AI_IMAGE_PROVIDER_ORDER || "cloudflare,huggingface,pollinations,gemini,openai"
   )
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
 
   const registry: Record<string, () => ImageProvider | null> = {
-    // Together AI — free FLUX.1-schnell model. Returns b64_json.
-    together: () =>
-      process.env.TOGETHER_API_KEY
-        ? {
-            id: "together",
-            run: async (prompt, size) => {
-              const { width, height } = dims(size);
-              const model =
-                process.env.TOGETHER_IMAGE_MODEL?.trim() || "black-forest-labs/FLUX.1-schnell-Free";
-              const res = await fetch("https://api.together.xyz/v1/images/generations", {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Authorization: `Bearer ${process.env.TOGETHER_API_KEY}`,
-                },
-                body: JSON.stringify({ model, prompt, width, height, n: 1, steps: 4 }),
-              });
-              await throwForStatus(res);
-              const data = (await res.json()) as {
-                data?: Array<{ b64_json?: string; url?: string }>;
-              };
-              const item = data.data?.[0];
-              if (item?.b64_json)
-                return {
-                  bytes: b64ToBytes(item.b64_json),
-                  contentType: "image/png",
-                  model: `together:${model}`,
-                };
-              if (item?.url) return fetchImage(item.url, `together:${model}`);
-              throw new TransientError("together: empty response");
-            },
-          }
-        : null,
-
     // Hugging Face Inference API — free FLUX.1-schnell. Returns raw image bytes.
     huggingface: () =>
       process.env.HF_API_KEY || process.env.HUGGINGFACE_API_KEY
@@ -99,15 +66,20 @@ function buildProviders(): ImageProvider[] {
               const key = process.env.HF_API_KEY || process.env.HUGGINGFACE_API_KEY;
               const model =
                 process.env.HF_IMAGE_MODEL?.trim() || "black-forest-labs/FLUX.1-schnell";
-              const res = await fetch(`https://api-inference.huggingface.co/models/${model}`, {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                  Accept: "image/png",
-                  Authorization: `Bearer ${key}`,
+              // HF decommissioned api-inference.huggingface.co (now ENOTFOUND);
+              // the current serverless endpoint is the router below.
+              const res = await fetch(
+                `https://router.huggingface.co/hf-inference/models/${model}`,
+                {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    Accept: "image/png",
+                    Authorization: `Bearer ${key}`,
+                  },
+                  body: JSON.stringify({ inputs: prompt }),
                 },
-                body: JSON.stringify({ inputs: prompt }),
-              });
+              );
               await throwForStatus(res);
               const ct = res.headers.get("content-type") || "image/png";
               if (!ct.startsWith("image/")) {
@@ -188,6 +160,45 @@ function buildProviders(): ImageProvider[] {
                 contentType: inline.mimeType || "image/png",
                 model: `gemini:${model}`,
               };
+            },
+          }
+        : null,
+
+    // OpenAI — gpt-image-1 (or DALL·E 3). BILLED, but the most reliable paid
+    // fallback and the mirror of the text gateway's final OpenAI provider, so it
+    // reuses the same OPENAI_API_KEY. Returns b64_json.
+    openai: () =>
+      process.env.OPENAI_API_KEY
+        ? {
+            id: "openai",
+            run: async (prompt, size) => {
+              const model = process.env.OPENAI_IMAGE_MODEL?.trim() || "gpt-image-1";
+              const res = await fetch("https://api.openai.com/v1/images/generations", {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                  Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+                },
+                body: JSON.stringify({
+                  model,
+                  prompt,
+                  n: 1,
+                  size: openaiSize(size),
+                }),
+              });
+              await throwForStatus(res);
+              const data = (await res.json()) as {
+                data?: Array<{ b64_json?: string; url?: string }>;
+              };
+              const item = data.data?.[0];
+              if (item?.b64_json)
+                return {
+                  bytes: b64ToBytes(item.b64_json),
+                  contentType: "image/png",
+                  model: `openai:${model}`,
+                };
+              if (item?.url) return fetchImage(item.url, `openai:${model}`);
+              throw new TransientError("openai: empty response");
             },
           }
         : null,

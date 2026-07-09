@@ -18,8 +18,8 @@ const SIZES: Array<{ value: Size; label: string; ratio: string }> = [
 ];
 
 /**
- * Prompt-to-image generator for the composer. Calls the free multi-provider
- * gateway (Together → Hugging Face → Cloudflare → Gemini → Pollinations) and,
+ * Prompt-to-image generator for the composer. Calls the multi-provider gateway
+ * (Cloudflare → Hugging Face → Pollinations → Gemini → OpenAI) and,
  * on success, hands the stored image back as a MediaAsset via onAdd.
  */
 export function AiImageGenerator({
