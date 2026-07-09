@@ -24,27 +24,21 @@ export const generateImage = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((data: unknown) => ImageGenInput.parse(data))
   .handler(async ({ data, context }) => {
-    // Free plan: 5 AI generations per day (shared across text + image).
+    // AI image generation is a Pro-only feature.
     const { data: sub } = await context.supabase
       .from("subscriptions")
       .select("plan")
       .eq("user_id", context.userId)
       .maybeSingle();
-    if (!sub || sub.plan === "free") {
-      const since = new Date();
-      since.setHours(0, 0, 0, 0);
-      const { count } = await context.supabase
-        .from("ai_generations")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", context.userId)
-        .gte("created_at", since.toISOString());
-      if ((count ?? 0) >= 5) {
-        throw new Error("Free plan: 5 AI generations per day. Upgrade to Pro for unlimited.");
-      }
+    const { isPaidPlan } = await import("@/lib/plan");
+    if (!isPaidPlan(sub?.plan)) {
+      throw new Error("AI image generation is a Pro feature. Upgrade to Pro to generate images.");
     }
 
-    const { generateAndStoreImage, buildImagePrompt } = await import("@/lib/ai-image.server");
-    const prompt = data.prompt?.trim() || buildImagePrompt(data.topic!.trim());
+    const { generateAndStoreImage, craftImagePrompt } = await import("@/lib/ai-image.server");
+    // A raw prompt (standalone generator) is used verbatim; a topic (the AI-post
+    // checkbox) gets art-directed into a bespoke, on-topic image prompt first.
+    const prompt = data.prompt?.trim() || (await craftImagePrompt(data.topic!.trim()));
     const { url, model, name } = await generateAndStoreImage(context.supabase, context.userId, {
       prompt,
       size: data.size,

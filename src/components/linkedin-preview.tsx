@@ -104,8 +104,14 @@ export function LinkedInPreview({
 function ImageGrid({ images }: { images: MediaAsset[] }) {
   const n = images.length;
   if (n === 1) {
+    // LinkedIn shows a single image uncropped, scaled to width. object-contain
+    // (not cover) so tall/square images aren't sliced (no cut-off heads).
     return (
-      <img src={images[0].url} alt={images[0].name} className="max-h-[460px] w-full object-cover" />
+      <img
+        src={images[0].url}
+        alt={images[0].name}
+        className="max-h-[560px] w-full bg-black/5 object-contain"
+      />
     );
   }
   const shown = images.slice(0, 4);

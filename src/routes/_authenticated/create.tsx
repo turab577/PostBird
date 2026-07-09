@@ -8,6 +8,7 @@ import { generateImage } from "@/lib/ai-image.functions";
 import { createPost, updatePost, publishPostNow } from "@/lib/posts.functions";
 import { MediaUploader, type MediaAsset } from "@/components/media-uploader";
 import { AiImageGenerator } from "@/components/ai-image-generator";
+import { isPaidPlan } from "@/lib/plan";
 import { LinkedInPreview } from "@/components/linkedin-preview";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -98,6 +99,20 @@ function CreatePage() {
       return data;
     },
   });
+
+  // AI image generation is Pro-only; gate the checkbox + generator accordingly.
+  const { data: sub } = useQuery({
+    queryKey: ["subscription", user.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from("subscriptions")
+        .select("plan")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      return data;
+    },
+  });
+  const isPro = isPaidPlan(sub?.plan);
 
   const { data: draftData } = useQuery({
     queryKey: ["draft", draftId],
@@ -233,7 +248,7 @@ function CreatePage() {
   // Generate an image from the AI topic and attach it. Used both by the
   // "Also generate an image" checkbox (chained after the post) and on its own.
   const imageGenMut = useMutation({
-    mutationFn: () => genImage({ data: { topic, size: "landscape" } }),
+    mutationFn: () => genImage({ data: { topic, size: "square" } }),
     onSuccess: (res) => {
       addGeneratedImage({ url: res.url, kind: "image", name: res.name });
       toast.success("Image generated & attached");
@@ -249,8 +264,8 @@ function CreatePage() {
       setAiUsed(true);
       setAutoWrite(false);
       toast.success("Draft generated — edit it however you like");
-      // Chain image generation when requested and there's room for it.
-      if (withImage && canAddImage) imageGenMut.mutate();
+      // Chain image generation when requested (Pro-only) and there's room for it.
+      if (withImage && isPro && canAddImage) imageGenMut.mutate();
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -549,18 +564,31 @@ function CreatePage() {
                       </Select>
                     </Field>
                   </div>
-                  <label className="flex items-start gap-3 rounded-lg border border-dashed border-accent-indigo/30 bg-black/20 p-3">
+                  <label
+                    className={cn(
+                      "flex items-start gap-3 rounded-lg border border-dashed border-accent-indigo/30 bg-black/20 p-3",
+                      !isPro && "opacity-70",
+                    )}
+                  >
                     <Checkbox
-                      checked={withImage}
+                      checked={withImage && isPro}
                       onCheckedChange={(v) => setWithImage(v === true)}
+                      disabled={!isPro}
                       className="mt-0.5"
                     />
                     <span className="text-sm">
-                      <span className="font-medium">Also generate an image</span>
+                      <span className="flex items-center gap-1.5 font-medium">
+                        Also generate an image
+                        {!isPro && (
+                          <span className="rounded-full bg-accent-indigo/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-indigo">
+                            Pro
+                          </span>
+                        )}
+                      </span>
                       <span className="block text-xs text-text-muted">
-                        Creates a matching AI image from your topic and attaches it. For
-                        &ldquo;write when it posts&rdquo; schedules, the image is generated at post
-                        time.
+                        {isPro
+                          ? "Creates a matching AI image from your topic and attaches it. For “write when it posts” schedules, the image is generated at post time."
+                          : "AI image generation is a Pro feature. Upgrade to attach AI images to your posts."}
                       </span>
                     </span>
                   </label>
@@ -676,8 +704,13 @@ function CreatePage() {
               />
               <AiImageGenerator
                 onAdd={addGeneratedImage}
-                disabled={submitMut.isPending || !canAddImage}
-                disabledReason={addImageReason}
+                disabled={submitMut.isPending || !canAddImage || !isPro}
+                disabledReason={
+                  !isPro
+                    ? "AI image generation is a Pro feature — upgrade to generate images."
+                    : addImageReason
+                }
+                locked={!isPro}
               />
             </Card>
 

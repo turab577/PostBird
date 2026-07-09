@@ -3,13 +3,13 @@
 //
 // Mirrors ai-gateway.server.ts (text): each provider is retried on transient
 // errors (429 / 5xx / network), and if a provider is exhausted we fall through
-// to the next configured provider. So a Together rate-limit rolls over to
-// Hugging Face → Cloudflare → Gemini → Pollinations automatically.
+// to the next configured provider (Together → Cloudflare → Hugging Face →
+// Pollinations → Gemini).
 //
-// All tiers here are FREE. Pollinations needs no API key at all, so image
-// generation works out of the box even with zero configuration — it's the
-// guaranteed final fallback. The keyed tiers (higher quality / faster) run
-// first when their keys are present.
+// FREE tiers (Together, Cloudflare, Hugging Face, Pollinations) run first.
+// Pollinations needs no API key at all, so image generation works out of the box
+// with zero configuration. Gemini's image model is BILLED (a free key 429s), so
+// it's placed last and only helps if its key's project has billing enabled.
 
 export type ImageSize = "square" | "portrait" | "landscape";
 
@@ -45,8 +45,11 @@ function b64ToBytes(b64: string): ArrayBuffer {
 // Each factory returns null when its key isn't set, so it's skipped entirely.
 
 function buildProviders(): ImageProvider[] {
+  // Free tiers first. Pollinations (no key) is the reliable default; gemini is
+  // LAST because its image model (gemini-2.5-flash-image) is billed, not free —
+  // a free key just returns 429 — so it's only worth trying if a paid key exists.
   const order = (
-    process.env.AI_IMAGE_PROVIDER_ORDER || "together,huggingface,cloudflare,gemini,pollinations"
+    process.env.AI_IMAGE_PROVIDER_ORDER || "together,cloudflare,huggingface,pollinations,gemini"
   )
     .split(",")
     .map((s) => s.trim())
@@ -151,15 +154,15 @@ function buildProviders(): ImageProvider[] {
           }
         : null,
 
-    // Google Gemini — native image generation. Free tier, reuses GEMINI_API_KEY.
+    // Google Gemini — native image generation ("nano banana"). NOTE: this model
+    // is BILLED, not in the free tier (a free key returns 429). Reuses
+    // GEMINI_API_KEY; only effective if that key's project has billing enabled.
     gemini: () =>
       process.env.GEMINI_API_KEY
         ? {
             id: "gemini",
             run: async (prompt) => {
-              const model =
-                process.env.GEMINI_IMAGE_MODEL?.trim() ||
-                "gemini-2.0-flash-preview-image-generation";
+              const model = process.env.GEMINI_IMAGE_MODEL?.trim() || "gemini-2.5-flash-image";
               const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${process.env.GEMINI_API_KEY}`;
               const res = await fetch(url, {
                 method: "POST",
@@ -190,20 +193,28 @@ function buildProviders(): ImageProvider[] {
         : null,
 
     // Pollinations — completely free, NO API key. The guaranteed fallback so
-    // image generation works even with nothing else configured.
+    // image generation works even with nothing else configured. We push it hard
+    // for quality: FLUX model, LLM prompt enhancement, and a bigger render.
     pollinations: () => ({
       id: "pollinations",
       run: async (prompt, size) => {
-        const { width, height } = dims(size);
+        // ~1MP, FLUX-friendly aspect ratios. Big enough to look crisp without
+        // tripping the no-key tier's throttling on very large renders.
+        const hi =
+          size === "portrait"
+            ? { width: 832, height: 1216 }
+            : size === "landscape"
+              ? { width: 1216, height: 832 }
+              : { width: 1024, height: 1024 };
         const model = process.env.POLLINATIONS_MODEL?.trim() || "flux";
         const qs = new URLSearchParams({
-          width: String(width),
-          height: String(height),
+          width: String(hi.width),
+          height: String(hi.height),
           nologo: "true",
+          enhance: "true", // LLM expands the prompt → markedly better composition/detail
           model,
+          seed: String(Math.floor(Math.random() * 1_000_000_000)), // fresh image each run
         });
-        // A stable per-prompt seed keeps repeated requests deterministic-ish
-        // without needing Math.random (unavailable in some server contexts).
         const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?${qs}`;
         const headers: Record<string, string> = {};
         if (process.env.POLLINATIONS_API_KEY)
@@ -253,7 +264,9 @@ async function callProvider(
   prompt: string,
   size: ImageSize,
 ): Promise<GeneratedImage> {
-  const backoffs = [800, 2000]; // ms before retry 2 and 3
+  // A few extra attempts: the free (no-key) tiers frequently return a transient
+  // "queue full" that clears within seconds.
+  const backoffs = [1000, 2500, 5000]; // ms before retries 2–4
   let lastErr: Error = new Error("request failed");
   for (let attempt = 0; attempt <= backoffs.length; attempt++) {
     try {

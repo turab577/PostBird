@@ -26,10 +26,13 @@ export function AiImageGenerator({
   onAdd,
   disabled,
   disabledReason,
+  locked,
 }: {
   onAdd: (asset: MediaAsset) => void;
   disabled?: boolean;
   disabledReason?: string;
+  /** Pro-gated: show a "Pro" badge instead of just a disabled state. */
+  locked?: boolean;
 }) {
   const generate = useServerFn(generateImage);
   const [prompt, setPrompt] = useState("");
@@ -51,7 +54,11 @@ export function AiImageGenerator({
       <div className="flex items-center gap-2">
         <Sparkles className="size-3.5 text-accent-indigo" />
         <span className="text-xs font-semibold">Generate an image with AI</span>
-        <span className="text-[10px] text-text-muted">free</span>
+        {locked && (
+          <span className="rounded-full bg-accent-indigo/15 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent-indigo">
+            Pro
+          </span>
+        )}
       </div>
 
       <Textarea

@@ -274,14 +274,24 @@ async function runPublishDue(): Promise<Response> {
         hashtags = parsed.hashtags.length ? parsed.hashtags : hashtags;
       }
 
-      // Opt-in AI image: generate + attach one when the post/loop asked for it
-      // and nothing is attached yet. Best-effort — a failure here must not block
-      // publishing the text, so we swallow errors and log them.
+      // Opt-in AI image (Pro-only): generate + attach one when the post/loop
+      // asked for it and nothing is attached yet. Best-effort — a failure here
+      // must not block publishing the text, so we swallow errors and log them.
+      let imageAllowed = false;
       if (post.auto_image && mediaUrls.length === 0 && post.auto_topic) {
+        const { data: sub } = await supabaseAdmin
+          .from("subscriptions")
+          .select("plan")
+          .eq("user_id", post.user_id)
+          .maybeSingle();
+        const { isPaidPlan } = await import("@/lib/plan");
+        imageAllowed = isPaidPlan(sub?.plan);
+      }
+      if (imageAllowed && post.auto_topic) {
         try {
-          const { generateAndStoreImage, buildImagePrompt } = await import("@/lib/ai-image.server");
+          const { generateAndStoreImage, craftImagePrompt } = await import("@/lib/ai-image.server");
           const { url } = await generateAndStoreImage(supabaseAdmin, post.user_id, {
-            prompt: buildImagePrompt(post.auto_topic),
+            prompt: await craftImagePrompt(post.auto_topic),
           });
           mediaUrls = [url];
         } catch (imgErr) {
