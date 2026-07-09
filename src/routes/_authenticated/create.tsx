@@ -4,14 +4,17 @@ import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { supabase } from "@/integrations/supabase/client";
 import { generatePost } from "@/lib/ai.functions";
+import { generateImage } from "@/lib/ai-image.functions";
 import { createPost, updatePost, publishPostNow } from "@/lib/posts.functions";
 import { MediaUploader, type MediaAsset } from "@/components/media-uploader";
+import { AiImageGenerator } from "@/components/ai-image-generator";
 import { LinkedInPreview } from "@/components/linkedin-preview";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -76,6 +79,7 @@ function CreatePage() {
   const { user } = useRouteContext({ from: "/_authenticated" });
   const navigate = useNavigate();
   const generate = useServerFn(generatePost);
+  const genImage = useServerFn(generateImage);
   const create = useServerFn(createPost);
   const update = useServerFn(updatePost);
   const publishNow = useServerFn(publishPostNow);
@@ -155,6 +159,8 @@ function CreatePage() {
   const [tagInput, setTagInput] = useState("");
   const [media, setMedia] = useState<MediaAsset[]>([]);
   const [aiUsed, setAiUsed] = useState(false);
+  // "Also generate an image" toggle for the AI post flow.
+  const [withImage, setWithImage] = useState(false);
 
   // schedule state
   const [schedMode, setSchedMode] = useState<SchedMode>("schedule");
@@ -188,6 +194,25 @@ function CreatePage() {
 
   const hasBody = content.trim().length > 0 || media.length > 0;
 
+  // Mirror MediaUploader's LinkedIn rules for AI-generated images: a post is
+  // EITHER up to 9 images OR one video OR one document — never mixed.
+  const hasExclusiveMedia = media.some((m) => m.kind === "document" || m.kind === "video");
+  const imageCount = media.filter((m) => m.kind === "image").length;
+  const canAddImage = !hasExclusiveMedia && imageCount < 9;
+  const addImageReason = hasExclusiveMedia
+    ? "Remove the attached video/document to add images."
+    : imageCount >= 9
+      ? "You've reached 9 images (LinkedIn's max)."
+      : undefined;
+
+  function addGeneratedImage(asset: MediaAsset) {
+    setMedia((prev) => {
+      if (prev.some((m) => m.kind === "document" || m.kind === "video")) return prev;
+      if (prev.filter((m) => m.kind === "image").length >= 9) return prev;
+      return [...prev, asset];
+    });
+  }
+
   function addTag(raw: string) {
     const cleaned = raw.trim().replace(/^#+/, "").replace(/\s+/g, "");
     if (!cleaned) return;
@@ -205,6 +230,17 @@ function CreatePage() {
     setTagInput("");
   }
 
+  // Generate an image from the AI topic and attach it. Used both by the
+  // "Also generate an image" checkbox (chained after the post) and on its own.
+  const imageGenMut = useMutation({
+    mutationFn: () => genImage({ data: { topic, size: "landscape" } }),
+    onSuccess: (res) => {
+      addGeneratedImage({ url: res.url, kind: "image", name: res.name });
+      toast.success("Image generated & attached");
+    },
+    onError: (e: Error) => toast.error(`Image: ${e.message}`),
+  });
+
   const generateMut = useMutation({
     mutationFn: () => generate({ data: { topic, tone, length, audience } }),
     onSuccess: (res) => {
@@ -213,6 +249,8 @@ function CreatePage() {
       setAiUsed(true);
       setAutoWrite(false);
       toast.success("Draft generated — edit it however you like");
+      // Chain image generation when requested and there's room for it.
+      if (withImage && canAddImage) imageGenMut.mutate();
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -225,6 +263,7 @@ function CreatePage() {
     setScheduledAt("");
     setAutoWrite(false);
     setAiUsed(false);
+    setWithImage(false);
   }
 
   const submitMut = useMutation({
@@ -283,6 +322,7 @@ function CreatePage() {
               auto_tone: tone,
               auto_audience: audience,
               auto_length: length,
+              auto_image: withImage,
               social_account_id: selectedAccountId,
             },
           });
@@ -509,21 +549,40 @@ function CreatePage() {
                       </Select>
                     </Field>
                   </div>
+                  <label className="flex items-start gap-3 rounded-lg border border-dashed border-accent-indigo/30 bg-black/20 p-3">
+                    <Checkbox
+                      checked={withImage}
+                      onCheckedChange={(v) => setWithImage(v === true)}
+                      className="mt-0.5"
+                    />
+                    <span className="text-sm">
+                      <span className="font-medium">Also generate an image</span>
+                      <span className="block text-xs text-text-muted">
+                        Creates a matching AI image from your topic and attaches it. For
+                        &ldquo;write when it posts&rdquo; schedules, the image is generated at post
+                        time.
+                      </span>
+                    </span>
+                  </label>
                   <Button
                     onClick={() => generateMut.mutate()}
-                    disabled={topic.trim().length < 2 || generateMut.isPending}
+                    disabled={
+                      topic.trim().length < 2 || generateMut.isPending || imageGenMut.isPending
+                    }
                     className="w-full"
                   >
-                    {generateMut.isPending ? (
+                    {generateMut.isPending || imageGenMut.isPending ? (
                       <Loader2 className="size-4 animate-spin" />
                     ) : (
                       <Sparkles className="size-4" />
                     )}
                     {generateMut.isPending
                       ? "Generating…"
-                      : content
-                        ? "Regenerate"
-                        : "Generate post"}
+                      : imageGenMut.isPending
+                        ? "Generating image…"
+                        : content
+                          ? "Regenerate"
+                          : "Generate post"}
                   </Button>
                 </div>
               </div>
@@ -614,6 +673,11 @@ function CreatePage() {
                 value={media}
                 onChange={setMedia}
                 disabled={submitMut.isPending}
+              />
+              <AiImageGenerator
+                onAdd={addGeneratedImage}
+                disabled={submitMut.isPending || !canAddImage}
+                disabledReason={addImageReason}
               />
             </Card>
 

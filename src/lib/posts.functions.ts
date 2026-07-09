@@ -14,6 +14,7 @@ const SchedulePostInput = z
     auto_tone: z.string().max(40).nullable().optional(),
     auto_audience: z.string().max(40).nullable().optional(),
     auto_length: z.string().max(20).nullable().optional(),
+    auto_image: z.boolean().default(false),
     social_account_id: z.string().uuid().nullable().optional(),
   })
   .refine(
@@ -75,6 +76,7 @@ export const createPost = createServerFn({ method: "POST" })
         auto_tone: data.auto_tone ?? null,
         auto_audience: data.auto_audience ?? null,
         auto_length: data.auto_length ?? null,
+        auto_image: data.auto_image,
         social_account_id: socialAccountId,
       })
       .select()

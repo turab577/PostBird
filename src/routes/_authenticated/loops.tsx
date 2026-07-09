@@ -29,6 +29,7 @@ import {
   Tags,
   Copy,
   Linkedin,
+  Image as ImageIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
@@ -66,6 +67,7 @@ function LoopsPage() {
   const [tone, setTone] = useState("professional");
   const [audience, setAudience] = useState("general");
   const [length, setLength] = useState("medium");
+  const [autoImage, setAutoImage] = useState(false);
 
   function addTopic() {
     const t = topicInput.trim();
@@ -140,6 +142,7 @@ function LoopsPage() {
           tone,
           audience,
           length,
+          auto_image: autoImage,
           social_account_id: selectedAccountId,
         },
       }),
@@ -148,6 +151,7 @@ function LoopsPage() {
       qc.invalidateQueries({ queryKey: ["loops"] });
       setTopics([]);
       setTopicInput("");
+      setAutoImage(false);
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -412,6 +416,19 @@ function LoopsPage() {
                 </Select>
               </Field>
             </div>
+
+            <label className="flex items-start gap-3 rounded-lg border border-dashed border-accent-indigo/30 bg-accent-indigo/5 p-3">
+              <Switch checked={autoImage} onCheckedChange={setAutoImage} className="mt-0.5" />
+              <span className="text-sm">
+                <span className="flex items-center gap-1.5 font-medium">
+                  <ImageIcon className="size-3.5 text-accent-indigo" />
+                  Generate an image for each post
+                </span>
+                <span className="block text-xs text-text-muted">
+                  AI creates a matching image (free) and attaches it every time this loop publishes.
+                </span>
+              </span>
+            </label>
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
               <p className="flex items-center gap-2 text-xs text-text-muted">

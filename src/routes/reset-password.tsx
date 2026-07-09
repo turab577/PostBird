@@ -23,31 +23,67 @@ function ResetPasswordPage() {
   const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
 
-  // The recovery link drops a session into the URL; supabase-js
-  // (detectSessionInUrl) parses it and fires PASSWORD_RECOVERY. We also check
-  // for an existing session in case the event fired before this mounted.
+  // A Supabase recovery link can arrive in several shapes depending on project
+  // config, and we must end up with an active recovery session before the form
+  // is usable:
+  //   • hash session (#access_token=…&type=recovery) — detectSessionInUrl parses
+  //     it automatically and fires PASSWORD_RECOVERY.
+  //   • ?token_hash=…&type=recovery — must be exchanged via verifyOtp().
+  //   • ?code=… (PKCE) — must be exchanged via exchangeCodeForSession().
+  //   • #error=…&error_description=… — the link was expired/already used.
   useEffect(() => {
     if (typeof window === "undefined") return;
     let settled = false;
+    const ready = () => {
+      settled = true;
+      setPhase("ready");
+    };
+
+    // Surface an expired/used link straight away instead of waiting for a timeout.
+    const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+    const searchParams = new URLSearchParams(window.location.search);
+    if (hashParams.get("error") || searchParams.get("error")) {
+      setPhase("invalid");
+      return;
+    }
 
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY" || session) {
-        settled = true;
-        setPhase("ready");
-      }
+      if (event === "PASSWORD_RECOVERY" || session) ready();
     });
 
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) {
-        settled = true;
-        setPhase("ready");
+    // Establish the session for the query-param link formats that supabase-js
+    // does not auto-consume, then fall back to any existing/hash session.
+    (async () => {
+      const tokenHash = searchParams.get("token_hash");
+      const code = searchParams.get("code");
+      try {
+        if (tokenHash) {
+          const { error } = await supabase.auth.verifyOtp({
+            type: "recovery",
+            token_hash: tokenHash,
+          });
+          if (error) throw error;
+          ready();
+          return;
+        }
+        if (code) {
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
+          if (error) throw error;
+          ready();
+          return;
+        }
+      } catch {
+        setPhase("invalid");
+        return;
       }
-    });
+      const { data } = await supabase.auth.getSession();
+      if (data.session) ready();
+    })();
 
     // If no recovery session shows up shortly, the link is missing/expired.
     const t = setTimeout(() => {
       if (!settled) setPhase("invalid");
-    }, 2500);
+    }, 4000);
 
     return () => {
       sub.subscription.unsubscribe();

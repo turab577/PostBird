@@ -20,6 +20,7 @@ const LoopShape = {
   tone: z.string().max(40).default("professional"),
   audience: z.string().max(40).default("general"),
   length: z.string().max(20).default("medium"),
+  auto_image: z.boolean().default(false),
   social_account_id: z.string().uuid().nullable().optional(),
 };
 
@@ -82,6 +83,7 @@ export const createLoop = createServerFn({ method: "POST" })
         tone: data.tone,
         audience: data.audience,
         length: data.length,
+        auto_image: data.auto_image,
         next_run_at: nextRun.toISOString(),
         active: true,
         social_account_id: socialAccountId,
@@ -178,6 +180,7 @@ const UpdateLoopInput = z.object({
   tone: z.string().max(40).optional(),
   audience: z.string().max(40).optional(),
   length: z.string().max(20).optional(),
+  auto_image: z.boolean().optional(),
   active: z.boolean().optional(),
 });
 

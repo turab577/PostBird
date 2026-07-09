@@ -14,6 +14,7 @@ type LoopRow = {
   tone: string;
   audience: string;
   length: string;
+  auto_image: boolean;
   social_account_id: string | null;
 };
 
@@ -27,6 +28,7 @@ type DuePost = {
   auto_tone: string | null;
   auto_audience: string | null;
   auto_length: string | null;
+  auto_image: boolean;
   social_account_id: string | null;
 };
 
@@ -109,7 +111,7 @@ async function runDueLoops(
   const { data: loops, error } = await supabaseAdmin
     .from("post_loops")
     .select(
-      "id,user_id,topics,frequency_count,frequency_unit,last_topic,recent_topics,next_run_at,tone,audience,length,social_account_id",
+      "id,user_id,topics,frequency_count,frequency_unit,last_topic,recent_topics,next_run_at,tone,audience,length,auto_image,social_account_id",
     )
     .eq("active", true)
     .lte("next_run_at", now.toISOString())
@@ -181,6 +183,7 @@ async function runDueLoops(
           auto_tone: loop.tone,
           auto_audience: loop.audience,
           auto_length: loop.length,
+          auto_image: loop.auto_image ?? false,
           social_account_id: loop.social_account_id ?? null,
         })),
       );
@@ -224,7 +227,7 @@ async function runPublishDue(): Promise<Response> {
   const { data: due, error } = await supabaseAdmin
     .from("posts")
     .select(
-      "id,user_id,content,hashtags,media_urls,auto_topic,auto_tone,auto_audience,auto_length,social_account_id",
+      "id,user_id,content,hashtags,media_urls,auto_topic,auto_tone,auto_audience,auto_length,auto_image,social_account_id",
     )
     .eq("status", "scheduled")
     .lte("scheduled_at", nowIso)
@@ -243,6 +246,7 @@ async function runPublishDue(): Promise<Response> {
 
       let content = post.content;
       let hashtags = post.hashtags ?? [];
+      let mediaUrls = post.media_urls ?? [];
 
       if ((!content || content.trim().length === 0) && post.auto_topic) {
         const { content: raw } = await callGateway({
@@ -268,6 +272,28 @@ async function runPublishDue(): Promise<Response> {
         const parsed = parseGenerated(raw);
         content = parsed.content;
         hashtags = parsed.hashtags.length ? parsed.hashtags : hashtags;
+      }
+
+      // Opt-in AI image: generate + attach one when the post/loop asked for it
+      // and nothing is attached yet. Best-effort — a failure here must not block
+      // publishing the text, so we swallow errors and log them.
+      if (post.auto_image && mediaUrls.length === 0 && post.auto_topic) {
+        try {
+          const { generateAndStoreImage, buildImagePrompt } = await import("@/lib/ai-image.server");
+          const { url } = await generateAndStoreImage(supabaseAdmin, post.user_id, {
+            prompt: buildImagePrompt(post.auto_topic),
+          });
+          mediaUrls = [url];
+        } catch (imgErr) {
+          await supabaseAdmin.from("publishing_logs").insert({
+            post_id: post.id,
+            user_id: post.user_id,
+            status: "publishing",
+            message: `AI image generation failed (publishing text only): ${
+              imgErr instanceof Error ? imgErr.message : String(imgErr)
+            }`.slice(0, 500),
+          });
+        }
       }
 
       // Real LinkedIn publish. Use the account chosen on the post, or fall back to
@@ -299,7 +325,7 @@ async function runPublishDue(): Promise<Response> {
         accessToken: account.access_token,
         authorSub: account.platform_user_id,
         commentary: lk.buildCommentary(content, hashtags),
-        media: lk.mediaFromUrls(post.media_urls),
+        media: lk.mediaFromUrls(mediaUrls),
       });
 
       await supabaseAdmin
@@ -307,6 +333,7 @@ async function runPublishDue(): Promise<Response> {
         .update({
           content,
           hashtags,
+          media_urls: mediaUrls,
           status: "published",
           published_at: new Date().toISOString(),
           platform_post_id: urn,

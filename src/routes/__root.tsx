@@ -169,6 +169,23 @@ function RootComponent() {
   const router = useRouter();
 
   useEffect(() => {
+    // A recovery link carries its payload in the URL — either the session in the
+    // hash (…#type=recovery&access_token=…) or a query param (…?type=recovery /
+    // ?token_hash=…&type=recovery / ?code=…). If Supabase's redirect-URL allowlist
+    // doesn't include /reset-password it drops the user on the Site URL (e.g. "/")
+    // instead — where nothing handles recovery, so they'd end up merely logged in.
+    // Catch it here, BEFORE supabase-js parses and strips it, and hand the whole
+    // query+hash to the reset form intact.
+    if (typeof window !== "undefined" && window.location.pathname !== "/reset-password") {
+      const isRecovery =
+        window.location.hash.includes("type=recovery") ||
+        new URLSearchParams(window.location.search).get("type") === "recovery";
+      if (isRecovery) {
+        window.location.replace(`/reset-password${window.location.search}${window.location.hash}`);
+        return;
+      }
+    }
+
     // Lazy-load supabase-js after hydration so it stays out of the initial entry chunk
     // (keeps the landing/critical path lean on slow connections).
     let unsubscribe: (() => void) | undefined;
@@ -176,6 +193,17 @@ function RootComponent() {
     void import("@/integrations/supabase/client").then(({ supabase }) => {
       if (!active) return;
       const { data } = supabase.auth.onAuthStateChange((event) => {
+        // A recovery link establishes a session and fires PASSWORD_RECOVERY (not
+        // SIGNED_IN). If the reset URL isn't in Supabase's allowlisted Redirect
+        // URLs, Supabase drops the user on the Site URL (e.g. /dashboard) instead
+        // of /reset-password — so they'd just be logged in and never get to set a
+        // new password. Always route recovery sessions to the reset form.
+        if (event === "PASSWORD_RECOVERY") {
+          if (window.location.pathname !== "/reset-password") {
+            void router.navigate({ to: "/reset-password" });
+          }
+          return;
+        }
         if (event !== "SIGNED_IN" && event !== "SIGNED_OUT" && event !== "USER_UPDATED") return;
         router.invalidate();
         if (event !== "SIGNED_OUT") queryClient.invalidateQueries();

@@ -58,6 +58,7 @@ export type Database = {
           ai_generated: boolean
           ai_generation_id: string | null
           auto_audience: string | null
+          auto_image: boolean
           auto_length: string | null
           auto_tone: string | null
           auto_topic: string | null
@@ -81,6 +82,7 @@ export type Database = {
           ai_generated?: boolean
           ai_generation_id?: string | null
           auto_audience?: string | null
+          auto_image?: boolean
           auto_length?: string | null
           auto_tone?: string | null
           auto_topic?: string | null
@@ -104,6 +106,7 @@ export type Database = {
           ai_generated?: boolean
           ai_generation_id?: string | null
           auto_audience?: string | null
+          auto_image?: boolean
           auto_length?: string | null
           auto_tone?: string | null
           auto_topic?: string | null
@@ -129,6 +132,7 @@ export type Database = {
         Row: {
           active: boolean
           audience: string
+          auto_image: boolean
           created_at: string
           frequency_count: number
           frequency_unit: string
@@ -148,6 +152,7 @@ export type Database = {
         Insert: {
           active?: boolean
           audience?: string
+          auto_image?: boolean
           created_at?: string
           frequency_count?: number
           frequency_unit?: string
@@ -167,6 +172,7 @@ export type Database = {
         Update: {
           active?: boolean
           audience?: string
+          auto_image?: boolean
           created_at?: string
           frequency_count?: number
           frequency_unit?: string
