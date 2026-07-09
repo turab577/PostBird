@@ -52,14 +52,26 @@ const PLANS: {
     name: "Free",
     price: "$0",
     period: "forever",
-    features: ["3 scheduled posts", "5 AI generations / day", "Manual posting only"],
+    features: [
+      "1 LinkedIn account",
+      "3 scheduled posts",
+      "5 AI post generations / day",
+      "Image, video & document uploads",
+    ],
   },
   {
     key: "pro_monthly",
     name: "Pro Monthly",
     price: MONTHLY_PRICE ? `$${MONTHLY_PRICE}` : undefined,
     period: "per month",
-    features: ["Unlimited scheduled posts", "Auto Loop automation", "Priority AI generation"],
+    features: [
+      "Up to 3 LinkedIn accounts",
+      "Unlimited scheduled posts",
+      "Unlimited AI post generation",
+      "AI image generation",
+      "Auto Loop automation",
+      "Priority AI processing",
+    ],
   },
   {
     key: "pro_yearly",
