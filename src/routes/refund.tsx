@@ -13,7 +13,7 @@ export const Route = createFileRoute("/refund")({
   component: RefundPage,
 });
 
-const CONTACT_EMAIL = "appdev.kodxsystem@gmail.com";
+const CONTACT_EMAIL = "support.postbird@gmail.com";
 
 function RefundPage() {
   return (

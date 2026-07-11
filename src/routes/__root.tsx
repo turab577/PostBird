@@ -88,6 +88,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       },
       { name: "author", content: "Postbird" },
       { name: "application-name", content: "Postbird" },
+      // Google Search Console domain ownership proof — must stay in <head> on the
+      // site root, so it lives on the root route (rendered on every page).
+      {
+        name: "google-site-verification",
+        content: "ADKLgc8Bi7G9zU1gk67JcryttLZMfedVtx_7FU0t51k",
+      },
       { property: "og:site_name", content: "Postbird" },
       { property: "og:title", content: "Postbird — AI LinkedIn Post Scheduler" },
       {

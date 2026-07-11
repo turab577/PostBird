@@ -6,7 +6,7 @@ import { MarketingLayout, PageHero } from "@/components/marketing/layout";
 import { SupportForm } from "@/components/marketing/support-form";
 import { Mail, MessageSquare, LifeBuoy, Clock, BookOpen, CreditCard } from "lucide-react";
 
-const CONTACT_EMAIL = "appdev.kodxsystem@gmail.com";
+const CONTACT_EMAIL = "support.postbird@gmail.com";
 
 // Lets other pages deep-link into the form with a topic preselected,
 // e.g. the Billing page's "Request refund" → /contact?topic=refund.
